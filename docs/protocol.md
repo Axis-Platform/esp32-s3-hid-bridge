@@ -16,9 +16,17 @@
 | `MOVE <dx> <dy>` | 相对位移，正值通常为右、下 |
 | `CLICK [LEFT\|RIGHT\|MIDDLE]` | 按下并释放鼠标键，默认左键 |
 | `SCROLL <纵向> [横向]` | 发送相对滚动报告，默认横向为 0 |
-| `RELEASE` | 发送中性的键盘和鼠标报告 |
+| `RELEASE` | 尝试释放键盘、鼠标以及尚未释放的坐标手势 |
+| `SCREEN_STATUS` | 查询绝对坐标及鼠标按键报告是否可用，回复 `OK SCREEN_READY` 或 `OK SCREEN_WAITING` |
+| `POINT <x> <y>` | 绝对定位，无按键报告 |
+| `TAP <x> <y>` / `DOUBLE_TAP <x> <y>` | 单击、双击 |
+| `LONG_PRESS <x> <y> [duration_ms]` | 长按，默认 1000 ms |
+| `SWIPE <x1> <y1> <x2> <y2> [duration_ms]` | 按住后直接滑动，默认 500 ms |
+| `DRAG <x1> <y1> <x2> <y2> [duration_ms]` | 起点先按住再移动，默认总时长 1000 ms |
 
 位移及滚动每轴范围为 −127 至 127，可用十进制或带 `0x` 前缀的十六进制。键名包括 `A`–`Z`、`0`–`9`、`F1`–`F24`、`ENTER`、`ESC`、`BACKSPACE`、`TAB`、`SPACE`、`HOME`、`END`、`PAGEUP`、`PAGEDOWN`、`DELETE`、`UP`、`DOWN`、`LEFT`、`RIGHT`。也可用键盘页 HID Usage ID，例如 `KEY 0x04`。单字符数字按数字键处理。键名描述物理键，输入字符取决于目标的键盘布局。
+
+原始串口坐标为 0–32767 的 HID 逻辑坐标。CLI 使用 `--screen WIDTH HEIGHT` 时，以及 Python 的 `bridge.screen(width, height)` 接口，参数为屏幕像素。有关映射、时长和兼容性，见 [坐标手势](gestures.md)。
 
 修饰位用整数 0–255，位 0–7 依序是左 Ctrl、Shift、Alt、GUI 和右 Ctrl、Shift、Alt、GUI。例如 `KEY A 0x02` 为左 Shift 加 A。
 
@@ -42,9 +50,10 @@
 | `HidBridge(port, baud=115200, timeout=3, settle=0.7)` | 创建客户端。进入上下文时打开 UART 和校验固件标识 |
 | `set_mode("USB")` / `set_mode("BLE")` | 切换传输 |
 | `is_ready()` | 返回当前模式是否就绪 |
-| `send(command)` | 发送原始请求并返回完整 `OK …` 响应 |
+| `send(command, timeout=None)` | 发送原始请求并返回完整 `OK …` 响应，可单独指定本条的回复超时 |
 | `key(usage, modifiers=0)` | 发送键名或整数 HID Usage ID |
 | `move(x, y)` / `click(button="LEFT")` | 鼠标移动、点击 |
 | `scroll(vertical, horizontal=0)` / `release()` | 滚动、发送中性报告 |
+| `screen(width, height)` | 创建 [像素坐标接口](gestures.md#python-接口) |
 
 设备错误抛出 `BridgeError`，输入格式错误抛出 `ValueError`，串口问题抛出 pySerial 的 `SerialException`，超时抛出 `TimeoutError`。同一会话内请求与响应串行化，端口由一个进程独占。

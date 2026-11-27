@@ -4,12 +4,15 @@ import argparse
 import sys
 from math import isfinite
 from threading import Lock
-from time import monotonic, sleep
+from time import monotonic, perf_counter, sleep
 
 from serial import Serial, SerialException
 
 IDENTITY = "OK ESP32_HID_BRIDGE 1"
 MAX_LINE = 63
+MAX_COORDINATE = 32767
+MAX_DURATION_MS = 5000
+DRAG_HOLD_MS = 500
 
 
 class BridgeError(Exception):
@@ -52,8 +55,8 @@ class HidBridge:
         """串口连接是否仍可使用。"""
         return self._port.is_open
 
-    def _read_reply(self) -> str:
-        deadline = monotonic() + self._timeout
+    def _read_reply(self, timeout: float) -> str:
+        deadline = monotonic() + timeout
         pending = bytearray()
         while monotonic() < deadline:
             part = self._port.read_until(size=128 - len(pending))
@@ -67,16 +70,18 @@ class HidBridge:
                 raise BridgeError("设备响应超过 128 字节")
         raise TimeoutError("设备回复超时。指令可能已执行，串口已关闭")
 
-    def send(self, command: str) -> str:
+    def send(self, command: str, *, timeout: float | None = None) -> str:
         """发送一条 ASCII 指令。响应错误时抛出 BridgeError。"""
         if not isinstance(command, str) or not (
             command.isascii() and command.isprintable() and 1 <= len(command) <= MAX_LINE
         ):
             raise ValueError(f"指令必须为 1 到 {MAX_LINE} 个可打印 ASCII 字符")
+        if timeout is not None and (not isfinite(timeout) or timeout <= 0):
+            raise ValueError("回复超时必须为正")
         with self._lock:
             try:
                 self._port.write(command.encode("ascii") + b"\n")
-                reply = self._read_reply()
+                reply = self._read_reply(self._timeout if timeout is None else timeout)
             except (TimeoutError, SerialException, BridgeError):
                 self._port.close()
                 raise
@@ -117,10 +122,110 @@ class HidBridge:
     def release(self) -> None:
         self._expect("RELEASE", "OK HID_SENT")
 
-    def _expect(self, command: str, expected: str) -> None:
-        reply = self.send(command)
+    def screen(self, width: int, height: int) -> "ScreenControl":
+        """为当前桥接会话创建屏幕像素坐标接口。"""
+        return ScreenControl(self, width, height)
+
+    def _expect(self, command: str, expected: str, *, duration_ms: int = 0) -> None:
+        timeout = self._timeout + duration_ms / 1000 if duration_ms else None
+        reply = self.send(command, timeout=timeout)
         if reply != expected:
             raise BridgeError(f"设备回复与预期不符 {reply!r}")
+
+
+def _integer(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+class ScreenControl:
+    """使用目标显示面的像素坐标，从左上角 (0, 0) 开始。"""
+
+    def __init__(self, bridge: HidBridge, width: int, height: int):
+        if any(not _integer(size) or size < 1 for size in (width, height)):
+            raise ValueError("屏幕宽和高必须为正整数")
+        self._bridge = bridge
+        self._width = width
+        self._height = height
+
+    def get_screen_size(self) -> dict[str, int]:
+        """返回调用方配置的显示尺寸。"""
+        return {"width": self._width, "height": self._height}
+
+    def is_ready(self) -> bool:
+        reply = self._bridge.send("SCREEN_STATUS")
+        if reply not in ("OK SCREEN_READY", "OK SCREEN_WAITING"):
+            raise BridgeError(f"未知坐标通道状态 {reply!r}")
+        return reply == "OK SCREEN_READY"
+
+    def point(self, x: int, y: int) -> None:
+        """只移动指针，可用于检查目标是否正确解释坐标。"""
+        self._run("POINT", ((x, y),))
+
+    def tap(self, x: int, y: int) -> dict[str, float]:
+        """单击，返回本机性能计数器上的串口确认时刻。"""
+        self._run("TAP", ((x, y),))
+        return {"value": perf_counter()}
+
+    def double_tap(self, x: int, y: int) -> None:
+        self._run("DOUBLE_TAP", ((x, y),))
+
+    def long_press(self, x: int, y: int, duration_ms: int = 1000) -> None:
+        self._run("LONG_PRESS", ((x, y),), duration_ms)
+
+    def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 500) -> None:
+        self._run("SWIPE", ((x1, y1), (x2, y2)), duration_ms)
+
+    def drag(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 1000) -> None:
+        self._run("DRAG", ((x1, y1), (x2, y2)), duration_ms)
+
+    def _run(
+        self, verb: str, points: tuple[tuple[int, int], ...], duration_ms: int | None = None
+    ) -> None:
+        if verb in ("LONG_PRESS", "SWIPE", "DRAG"):
+            minimum = DRAG_HOLD_MS + 1 if verb == "DRAG" else 1
+            if not _integer(duration_ms) or not minimum <= duration_ms <= MAX_DURATION_MS:
+                raise ValueError(f"时长必须为 {minimum} 到 {MAX_DURATION_MS} ms 的整数")
+        arguments = [verb]
+        for x, y in points:
+            arguments.extend(
+                (str(self._axis(x, self._width, "X")), str(self._axis(y, self._height, "Y")))
+            )
+        if duration_ms is not None:
+            arguments.append(str(duration_ms))
+        self._bridge._expect(" ".join(arguments), "OK HID_SENT", duration_ms=duration_ms or 0)
+
+    @staticmethod
+    def _axis(value: int, size: int, name: str) -> int:
+        if not _integer(value) or not 0 <= value < size:
+            raise ValueError(f"{name} 坐标必须为 0 到 {size - 1} 的整数像素")
+        if size == 1:
+            return 0
+        maximum = size - 1
+        return (value * MAX_COORDINATE + maximum // 2) // maximum
+
+
+def _send_cli(bridge: HidBridge, screen: ScreenControl | None, command: str) -> str:
+    if screen is not None:
+        words = command.split(" ")
+        verb, *args = tuple(word for word in words if word) or ("",)
+        gesture = {
+            "POINT": screen.point,
+            "TAP": screen.tap,
+            "DOUBLE_TAP": screen.double_tap,
+            "LONG_PRESS": screen.long_press,
+            "SWIPE": screen.swipe,
+            "DRAG": screen.drag,
+        }.get(verb)
+        if gesture is not None:
+            try:
+                if not command.isascii() or not command.isprintable():
+                    raise ValueError("坐标指令必须使用可打印 ASCII 字符")
+                parameters = [int(value, 10) for value in args]
+                gesture(*parameters)
+            except TypeError as exc:
+                raise ValueError(f"{verb} 参数数量不正确，见 docs/protocol.md") from exc
+            return "OK HID_SENT"
+    return bridge.send(command)
 
 
 def main() -> None:
@@ -130,18 +235,26 @@ def main() -> None:
     parser.add_argument("--baud", type=int, default=115200, help="UART 波特率")
     parser.add_argument("--timeout", type=float, default=3, help="回复超时秒数")
     parser.add_argument("--settle", type=float, default=0.7, help="打开串口后的等待秒数")
+    parser.add_argument(
+        "--screen",
+        type=int,
+        nargs=2,
+        metavar=("WIDTH", "HEIGHT"),
+        help="坐标手势所用的屏幕像素尺寸",
+    )
     args = parser.parse_args()
     interactive = args.command is None
     try:
         with HidBridge(
             args.port, baud=args.baud, timeout=args.timeout, settle=args.settle
         ) as bridge:
+            screen = bridge.screen(*args.screen) if args.screen else None
             for line in sys.stdin if interactive else (args.command,):
                 command = line.rstrip("\r\n")
                 if interactive and not command:
                     continue
                 try:
-                    print(bridge.send(command), flush=True)
+                    print(_send_cli(bridge, screen, command), flush=True)
                 except (BridgeError, ValueError) as exc:
                     if not interactive or not bridge.is_open:
                         raise

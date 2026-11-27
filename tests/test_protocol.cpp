@@ -52,6 +52,21 @@ int main() {
   check("CLICK RIGHT", Action::Click, 2);
   check("CLICK MIDDLE", Action::Click, 4);
   check("RELEASE", Action::Release);
+  check("SCREEN_STATUS", Action::ScreenStatus);
+  check("POINT 0 32767", Action::Point, 0, 32767);
+  check("TAP 100 200", Action::Tap, 100, 200);
+  check("DOUBLE_TAP 1 2", Action::DoubleTap, 1, 2);
+
+  char swipe[] = "SWIPE 0 32767 32767 0";
+  Command parsed;
+  assert(bridge::parse(swipe, parsed) == ParseError::None);
+  assert(parsed.action == Action::Swipe && parsed.first == 0 && parsed.second == 32767);
+  assert(parsed.endX == 32767 && parsed.endY == 0 && parsed.durationMs == 500);
+  char drag[] = "DRAG 10 20 30 40 501";
+  assert(bridge::parse(drag, parsed) == ParseError::None);
+  assert(parsed.action == Action::Drag && parsed.endY == 40 && parsed.durationMs == 501);
+  char hold[] = "LONG_PRESS 100 200";
+  assert(bridge::parse(hold, parsed) == ParseError::None && parsed.durationMs == 1000);
 
   reject("", ParseError::Command);
   reject("UNKNOWN", ParseError::Command);
@@ -67,6 +82,14 @@ int main() {
   reject("MOVE 1 2 3", ParseError::Argument);
   reject("MOVE 1", ParseError::Argument);
   reject("MOVE 0x 1", ParseError::Argument);
+  reject("POINT -1 10", ParseError::Range);
+  reject("TAP 32768 1", ParseError::Range);
+  reject("DOUBLE_TAP 1 2 3", ParseError::Argument);
+  reject("LONG_PRESS 2 3 0", ParseError::Range);
+  reject("SWIPE 1 2 3 4 5001", ParseError::Range);
+  reject("SWIPE 1 2 3", ParseError::Argument);
+  reject("DRAG 1 2 3 4 500", ParseError::Range);
+  reject("DRAG 1 2 3 4 501 6", ParseError::Argument);
 
   LineReader reader;
   assert(feed(reader, "PI") == LineReader::Result::Pending);

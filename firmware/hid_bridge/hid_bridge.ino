@@ -7,6 +7,7 @@
 
 #include "bridge_config.h"
 #include "protocol.h"
+#include "screen_gestures.h"
 
 #if ARDUINO_USB_MODE != 0 || ARDUINO_USB_CDC_ON_BOOT
 #error "Select USB-OTG (TinyUSB) and disable USB CDC On Boot"
@@ -18,21 +19,56 @@ USBHID usbHid;
 USBHIDKeyboard usbKeyboard;
 USBHIDMouse usbMouse;
 
+constexpr uint8_t absoluteReportId = 3;
+
+// 绝对坐标报告只描述位置。所有鼠标按键都由同一份相对鼠标报告管理。
+#define BRIDGE_ABSOLUTE_REPORT                                           \
+  HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP),                                 \
+  HID_USAGE(HID_USAGE_DESKTOP_MOUSE),                                     \
+  HID_COLLECTION(HID_COLLECTION_APPLICATION),                            \
+    HID_REPORT_ID(absoluteReportId)                                      \
+    HID_USAGE(HID_USAGE_DESKTOP_POINTER),                                 \
+    HID_COLLECTION(HID_COLLECTION_PHYSICAL),                             \
+      HID_USAGE(HID_USAGE_DESKTOP_X), HID_USAGE(HID_USAGE_DESKTOP_Y),      \
+      HID_LOGICAL_MIN(0), HID_LOGICAL_MAX_N(bridge::kMaxCoordinate, 2),    \
+      HID_REPORT_SIZE(16), HID_REPORT_COUNT(2),                          \
+      HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE),                   \
+    HID_COLLECTION_END,                                                  \
+  HID_COLLECTION_END
+
+constexpr uint8_t absoluteReportMap[] = {BRIDGE_ABSOLUTE_REPORT};
+
+class UsbAbsolutePointer : public USBHIDDevice {
+ public:
+  UsbAbsolutePointer() { USBHID::addDevice(this, sizeof(absoluteReportMap)); }
+
+  uint16_t _onGetDescriptor(uint8_t *buffer) override {
+    memcpy(buffer, absoluteReportMap, sizeof(absoluteReportMap));
+    return sizeof(absoluteReportMap);
+  }
+};
+
+UsbAbsolutePointer usbAbsolutePointer;
+
 constexpr uint8_t reportMap[] = {
     TUD_HID_REPORT_DESC_KEYBOARD(HID_REPORT_ID(HID_REPORT_ID_KEYBOARD)),
     TUD_HID_REPORT_DESC_MOUSE(HID_REPORT_ID(HID_REPORT_ID_MOUSE)),
+    BRIDGE_ABSOLUTE_REPORT,
 };
+#undef BRIDGE_ABSOLUTE_REPORT
 
 bool usingBle = false;
 BLEServer bleServer;
 BLECharacteristic bleKeyboard;
 BLECharacteristic bleMouse;
+BLECharacteristic bleAbsolute;
 bridge::LineReader input;
 
 void stopBle() {
   BLE.end();
   bleKeyboard = {};
   bleMouse = {};
+  bleAbsolute = {};
   bleServer = {};
 }
 
@@ -62,6 +98,7 @@ bool selectBle() {
   hid.reportMap(reportMap, sizeof(reportMap));
   bleKeyboard = hid.inputReport(HID_REPORT_ID_KEYBOARD);
   bleMouse = hid.inputReport(HID_REPORT_ID_MOUSE);
+  bleAbsolute = hid.inputReport(absoluteReportId);
   hid.outputReport(HID_REPORT_ID_KEYBOARD);
   hid.setBatteryLevel(100);
 
@@ -97,9 +134,15 @@ bool report(uint8_t reportId, const void *data, size_t size) {
     return usbHid.SendReport(reportId, data, size);
   }
   const auto peer = encryptedPeer();
-  auto &characteristic = reportId == HID_REPORT_ID_KEYBOARD ? bleKeyboard : bleMouse;
-  return peer && characteristic.isSubscribed(peer.getHandle()) &&
-         static_cast<bool>(characteristic.notify(peer.getHandle(), static_cast<const uint8_t *>(data), size));
+  BLECharacteristic *characteristic = nullptr;
+  switch (reportId) {
+    case HID_REPORT_ID_KEYBOARD: characteristic = &bleKeyboard; break;
+    case HID_REPORT_ID_MOUSE: characteristic = &bleMouse; break;
+    case absoluteReportId: characteristic = &bleAbsolute; break;
+    default: return false;
+  }
+  return peer && characteristic->isSubscribed(peer.getHandle()) &&
+         static_cast<bool>(characteristic->notify(peer.getHandle(), static_cast<const uint8_t *>(data), size));
 }
 
 bool keyboardReport(uint8_t key = 0, uint8_t modifiers = 0) {
@@ -112,6 +155,28 @@ bool keyboardReport(uint8_t key = 0, uint8_t modifiers = 0) {
 bool mouseReport(int8_t x = 0, int8_t y = 0, uint8_t buttons = 0, int8_t wheel = 0, int8_t pan = 0) {
   const hid_mouse_report_t value{buttons, x, y, wheel, pan};
   return report(HID_REPORT_ID_MOUSE, &value, sizeof(value));
+}
+
+bool absolutePosition(int x, int y) {
+  const int16_t coordinates[] = {static_cast<int16_t>(x), static_cast<int16_t>(y)};
+  return report(absoluteReportId, coordinates, sizeof(coordinates));
+}
+
+bool screenButton(bool pressed) {
+  return mouseReport(0, 0, pressed ? MOUSE_LEFT : 0);
+}
+
+bridge::ScreenGestures screen(
+    absolutePosition, screenButton, [](unsigned durationMs) { delay(durationMs); },
+    []() -> uint32_t { return millis(); }, bridge::config::tapMilliseconds
+);
+
+bool screenReady() {
+  if (!usingBle) {
+    return usbHid.ready();
+  }
+  const auto peer = encryptedPeer();
+  return peer && bleAbsolute.isSubscribed(peer.getHandle()) && bleMouse.isSubscribed(peer.getHandle());
 }
 
 const char *sent(bool ok) {
@@ -137,21 +202,39 @@ const char *run(const bridge::Command &command) {
       return usingBle ? "OK MODE BLE" : "OK MODE USB";
     case Action::Status:
       return ready() ? "OK HID_READY" : "OK HID_WAITING";
+    case Action::ScreenStatus:
+      return screenReady() ? "OK SCREEN_READY" : "OK SCREEN_WAITING";
     case Action::Usb:
       if (usingBle) {
+        if (!screen.release()) {
+          return "ERR HID_SEND";
+        }
         stopBle();
         usingBle = false;
       }
       return "OK MODE USB";
     case Action::Ble:
+      if (!usingBle && !screen.release()) {
+        return "ERR HID_SEND";
+      }
       return selectBle() ? "OK MODE BLE" : "ERR BLE_START";
+    case Action::Point:
+    case Action::Tap:
+    case Action::DoubleTap:
+    case Action::LongPress:
+    case Action::Swipe:
+    case Action::Drag:
+      return sent(screen.execute(command));
     case Action::Move:
-      return sent(mouseReport(command.first, command.second));
+      return sent(screen.release() && mouseReport(command.first, command.second));
     case Action::Scroll:
-      return sent(mouseReport(0, 0, 0, command.first, command.second));
+      return sent(screen.release() && mouseReport(0, 0, 0, command.first, command.second));
     case Action::Key:
     case Action::Click: {
       const bool keyboard = command.action == Action::Key;
+      if (!keyboard && !screen.release()) {
+        return "ERR HID_SEND";
+      }
       const bool pressed = keyboard ? keyboardReport(command.first, command.second) : mouseReport(0, 0, command.first);
       delay(bridge::config::tapMilliseconds);
       const bool released = releaseReport(keyboard);
@@ -160,7 +243,8 @@ const char *run(const bridge::Command &command) {
     case Action::Release: {
       const bool keyReleased = releaseReport(true);
       const bool mouseReleased = releaseReport(false);
-      return sent(keyReleased && mouseReleased);
+      const bool screenReleased = screen.release();
+      return sent(keyReleased && mouseReleased && screenReleased);
     }
   }
   return "ERR COMMAND";

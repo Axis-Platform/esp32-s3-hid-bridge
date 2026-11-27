@@ -41,9 +41,11 @@ ruff check .
 ruff format --check .
 c++ -std=c++17 -Wall -Wextra -Werror -pedantic firmware/hid_bridge/protocol.cpp tests/test_protocol.cpp -o /tmp/hid-protocol-test
 /tmp/hid-protocol-test
+c++ -std=c++17 -Wall -Wextra -Werror -pedantic firmware/hid_bridge/screen_gestures.cpp tests/test_gestures.cpp -o /tmp/hid-gesture-test
+/tmp/hid-gesture-test
 ```
 
-C++ 测试运行固件实际使用的解析器，覆盖帧分段、异常帧后的恢复、命令参数与 HID 编码。Python 测试覆盖握手、拒绝错误设备、超时与不重发、连续会话、类型化接口，并在类 Unix 上用伪终端通过真实 pySerial 驱动验证通信。GitHub Actions 同时编译 ESP32-S3 固件。
+C++ 测试运行固件实际使用的解析器和手势状态机，覆盖帧分段、异常后恢复、参数边界、按住到释放的事件顺序和报告失败后的清理。Python 测试覆盖握手、拒绝错误设备、超时与不重发、连续会话、类型化接口，并在类 Unix 上用伪终端通过真实 pySerial 驱动验证通信。GitHub Actions 同时编译 ESP32-S3 固件。
 
 ## 实板回归步骤
 
@@ -59,5 +61,6 @@ HID_BRIDGE_PORT="$port" python -m pytest -q tests/test_board.py
 3. 配对后重复第 1 步的键鼠观测。确认当前输出经 BLE 到达。
 4. 切回 USB，再切回 BLE，检查既有配对重连。若重新配对或主机迁移，记录主机系统和配对流程。
 5. 给固件发送越界参数、超长帧、无效命令。错误后验证下一条 `PING` 或 `STATUS` 仍可正常处理。
+6. 打开只用于验收的界面，按 [坐标手势步骤](gestures.md#验证目标设备) 验证定位、手势和目标应用行为。
 
 串口 ACK、配对状态、目标应用收到事件是三个独立的验收证据。通过一种主机的测试后，仍需在目标车机或台架上复测。

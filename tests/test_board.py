@@ -20,11 +20,15 @@ def test_modes_validation_and_recovery():
                 bridge.set_mode(mode)
                 assert bridge.send("INFO") == f"OK MODE {mode}"
                 assert bridge.send("STATUS") in ("OK HID_READY", "OK HID_WAITING")
+                assert bridge.send("SCREEN_STATUS") in ("OK SCREEN_READY", "OK SCREEN_WAITING")
 
             for command, error in [
                 ("MOVE 128 0", "ERR RANGE"),
                 ("KEY A 256", "ERR RANGE"),
                 ("CLICK LEFT NOW", "ERR ARGUMENT"),
+                ("TAP 32768 0", "ERR RANGE"),
+                ("SWIPE 1 2 3", "ERR ARGUMENT"),
+                ("DRAG 1 2 3 4 500", "ERR RANGE"),
                 ("UNKNOWN", "ERR COMMAND"),
             ]:
                 with pytest.raises(BridgeError, match=error):

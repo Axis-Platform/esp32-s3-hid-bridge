@@ -72,17 +72,66 @@ ParseError delta(const char *x, const char *y, bool optionalY, Command &command)
   return ParseError::None;
 }
 
+ParseError screen(const char *verb, char *next, Command &command) {
+  static constexpr struct {
+    const char *name;
+    Action action;
+    int coordinates;
+    int defaultDurationMs;
+  } gestures[] = {
+      {"POINT", Action::Point, 2, 0},
+      {"TAP", Action::Tap, 2, 0},
+      {"DOUBLE_TAP", Action::DoubleTap, 2, 0},
+      {"LONG_PRESS", Action::LongPress, 2, 1000},
+      {"SWIPE", Action::Swipe, 4, 500},
+      {"DRAG", Action::Drag, 4, 1000},
+  };
+  for (const auto &gesture : gestures) {
+    if (strcmp(verb, gesture.name) != 0) {
+      continue;
+    }
+    command.action = gesture.action;
+    int *const fields[] = {&command.first, &command.second, &command.endX, &command.endY};
+    for (int i = 0; i < gesture.coordinates; ++i) {
+      long value;
+      if (!number(strtok_r(nullptr, " ", &next), value)) {
+        return ParseError::Argument;
+      }
+      if (value < 0 || value > kMaxCoordinate) {
+        return ParseError::Range;
+      }
+      *fields[i] = value;
+    }
+    const char *durationToken = strtok_r(nullptr, " ", &next);
+    long durationMs = gesture.defaultDurationMs;
+    if ((durationToken && (!durationMs || !number(durationToken, durationMs))) || strtok_r(nullptr, " ", &next)) {
+      return ParseError::Argument;
+    }
+    const int minimum = gesture.action == Action::Drag ? kDragHoldMs + 1 : 1;
+    if (gesture.defaultDurationMs && (durationMs < minimum || durationMs > kMaxDurationMs)) {
+      return ParseError::Range;
+    }
+    command.durationMs = durationMs;
+    return ParseError::None;
+  }
+  return ParseError::Command;
+}
+
 }  // namespace
 
 ParseError parse(char *line, Command &command) {
   command = {};
   char *next = nullptr;
   const char *verb = strtok_r(line, " ", &next);
-  const char *first = strtok_r(nullptr, " ", &next);
-  const char *second = strtok_r(nullptr, " ", &next);
   if (!verb) {
     return ParseError::Command;
   }
+  const auto screenResult = screen(verb, next, command);
+  if (screenResult != ParseError::Command) {
+    return screenResult;
+  }
+  const char *first = strtok_r(nullptr, " ", &next);
+  const char *second = strtok_r(nullptr, " ", &next);
   if (strtok_r(nullptr, " ", &next)) {
     return ParseError::Argument;
   }
@@ -92,6 +141,7 @@ ParseError parse(char *line, Command &command) {
     Action action;
   } simpleCommands[] = {
       {"PING", Action::Ping}, {"INFO", Action::Info}, {"STATUS", Action::Status}, {"RELEASE", Action::Release},
+      {"SCREEN_STATUS", Action::ScreenStatus},
   };
   for (const auto &simple : simpleCommands) {
     if (strcmp(verb, simple.verb) == 0) {

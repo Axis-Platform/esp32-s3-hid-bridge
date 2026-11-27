@@ -6,14 +6,20 @@
 namespace bridge {
 
 constexpr size_t kMaxLine = 63;
+constexpr int kMaxCoordinate = 32767;
+constexpr int kMaxDurationMs = 5000;
+constexpr int kDragHoldMs = 500;
 
-enum class Action { Ping, Info, Status, Usb, Ble, Key, Move, Scroll, Click, Release };
+enum class Action { Ping, Info, Status, Usb, Ble, Key, Move, Scroll, Click, Release, ScreenStatus, Point, Tap, DoubleTap, LongPress, Swipe, Drag };
 enum class ParseError { None, Command, Argument, Range };
 
 struct Command {
   Action action{};
   int first = 0;
   int second = 0;
+  int endX = 0;
+  int endY = 0;
+  int durationMs = 0;
 };
 
 ParseError parse(char *line, Command &command);

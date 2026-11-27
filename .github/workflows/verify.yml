@@ -22,6 +22,8 @@ jobs:
       - run: |
           c++ -std=c++17 -Wall -Wextra -Werror -pedantic firmware/hid_bridge/protocol.cpp tests/test_protocol.cpp -o /tmp/hid-protocol-test
           /tmp/hid-protocol-test
+          c++ -std=c++17 -Wall -Wextra -Werror -pedantic firmware/hid_bridge/screen_gestures.cpp tests/test_gestures.cpp -o /tmp/hid-gesture-test
+          /tmp/hid-gesture-test
 
   esp32-s3-firmware:
     runs-on: ubuntu-latest

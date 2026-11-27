@@ -56,6 +56,26 @@ MODE USB
 
 如果控制电脑也是目标设备，请把输入焦点放在可接收测试按键的窗口，并让点击落在该窗口的测试区域。
 
+## 按屏幕坐标操作
+
+座舱自动化可使用 `tap`、`double_tap`、`long_press`、`swipe` 和 `drag`。传入目标屏的实际逻辑尺寸，坐标从左上角 `(0, 0)` 起算，右下角为 `(width-1, height-1)`。先用 `POINT` 目测准星或指针是否到达指定位置，再运行手势。
+
+```bash
+python send_command.py "$port" --screen 1920 1080
+```
+
+```text
+SCREEN_STATUS
+POINT 960 540
+TAP 960 540
+DOUBLE_TAP 960 540
+LONG_PRESS 960 540 800
+SWIPE 1400 540 500 540 300
+DRAG 500 540 1100 540 1000
+```
+
+这里的手势由绝对位置和鼠标左键实现，适用于接收该类 HID 输入的界面。应用对鼠标长按、拖动和触摸手势的处理可能不同。 [坐标约定和手势时序](docs/gestures.md)
+
 ## Python 接口
 
 ```python
@@ -63,10 +83,12 @@ from esp32_hid_bridge import HidBridge
 
 with HidBridge("/dev/cu.usbserial-example", timeout=5) as bridge:
     bridge.set_mode("USB")
-    if bridge.is_ready():
-        bridge.move(40, 0)
-        bridge.click()
-        bridge.key("ENTER")
+    screen = bridge.screen(1920, 1080)
+    if screen.is_ready():
+        screen.point(960, 540)
+        # 首次连接时先确认 POINT 在目标屏的实际落点。
+        result = screen.tap(960, 540)
+        screen.swipe(1400, 540, 500, 540, duration_ms=300)
 ```
 
 可配置波特率、回复超时和启动等待。自动化调用请从一次 `with` 会话发送多条指令。更多配置、BLE 配对、故障排查和接口细节见下列文档。
