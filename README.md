@@ -104,6 +104,7 @@ with HidBridge("/dev/cu.usbserial-example", timeout=5) as bridge:
 
 - [配置、配对和真机验收](docs/setup-and-testing.md)
 - [串口协议与 Python API](docs/protocol.md)
+- [安卓系统键与 Python 接口](docs/android-keys.md)
 - [Apache License 2.0](LICENSE)
 
 ## 关于元麦数智

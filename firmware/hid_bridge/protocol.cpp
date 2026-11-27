@@ -59,6 +59,30 @@ int keyUsage(const char *key) {
   return 0;
 }
 
+uint16_t androidUsage(const char *name) {
+  if (!name) {
+    return 0;
+  }
+  static constexpr struct {
+    const char *name;
+    uint16_t usage;
+  } keys[] = {
+      {"HOME", 0x0223},
+      {"BACK", 0x0224},
+      {"RECENTS", 0x029F},
+      {"ALL_APPS", 0x01A2},
+      {"VOLUME_UP", 0x00E9},
+      {"VOLUME_DOWN", 0x00EA},
+      {"VOLUME_MUTE", 0x00E2},
+  };
+  for (const auto &key : keys) {
+    if (strcmp(name, key.name) == 0) {
+      return key.usage;
+    }
+  }
+  return 0;
+}
+
 ParseError delta(const char *x, const char *y, bool optionalY, Command &command) {
   long first, second = 0;
   if (!number(x, first) || ((!optionalY || y) && !number(y, second))) {
@@ -141,13 +165,18 @@ ParseError parse(char *line, Command &command) {
     Action action;
   } simpleCommands[] = {
       {"PING", Action::Ping}, {"INFO", Action::Info}, {"STATUS", Action::Status}, {"RELEASE", Action::Release},
-      {"SCREEN_STATUS", Action::ScreenStatus},
+      {"SCREEN_STATUS", Action::ScreenStatus}, {"ANDROID_STATUS", Action::AndroidStatus},
   };
   for (const auto &simple : simpleCommands) {
     if (strcmp(verb, simple.verb) == 0) {
       command.action = simple.action;
       return first ? ParseError::Argument : ParseError::None;
     }
+  }
+  if (strcmp(verb, "ANDROID") == 0) {
+    command.action = Action::AndroidKey;
+    command.first = androidUsage(first);
+    return command.first && !second ? ParseError::None : ParseError::Argument;
   }
   if (strcmp(verb, "MODE") == 0) {
     if (first && !second && (strcmp(first, "USB") == 0 || strcmp(first, "BLE") == 0)) {

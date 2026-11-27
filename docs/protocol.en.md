@@ -18,8 +18,10 @@ Send `PING` first and expect `OK ESP32_HID_BRIDGE 1`. Responses are `OK <result>
 | `MOVE <dx> <dy>` | Moves the mouse by relative units. Positive values generally move right and down |
 | `CLICK [LEFT\|RIGHT\|MIDDLE]` | Presses and releases a mouse button. Default is left |
 | `SCROLL <vertical> [horizontal]` | Sends relative scroll values. Horizontal defaults to zero |
-| `RELEASE` | Attempts to release keyboard, mouse, and a pending coordinate gesture |
+| `RELEASE` | Attempts to release keyboard, mouse, and any pending coordinate gesture or system key |
 | `SCREEN_STATUS` | Returns `OK SCREEN_READY` or `OK SCREEN_WAITING` for absolute-position and mouse-button reports |
+| `ANDROID_STATUS` | Returns `OK ANDROID_READY` or `OK ANDROID_WAITING` for the system-key report channel |
+| `ANDROID <key>` | Presses and releases an [Android system key](android-keys.en.md), for example `ANDROID BACK` |
 | `POINT <x> <y>` | Sets absolute position without a button press |
 | `TAP <x> <y>` / `DOUBLE_TAP <x> <y>` | Clicks once or twice |
 | `LONG_PRESS <x> <y> [duration_ms]` | Holds at one point. Default is 1000 ms |
@@ -56,6 +58,7 @@ A timed-out input may have already executed. The Python client closes the serial
 | `key(usage, modifiers=0)` | Sends a named key or integer HID Usage ID |
 | `move(x, y)` / `click(button="LEFT")` | Moves or clicks the mouse |
 | `scroll(vertical, horizontal=0)` / `release()` | Scrolls or sends neutral reports |
+| `android_ready()` / `android_key(key)` | Checks or sends [Android system keys](android-keys.en.md) |
 | `screen(width, height)` | Creates a [pixel-coordinate interface](gestures.en.md#python-api) |
 
 Device errors raise `BridgeError`. Invalid input raises `ValueError`. Serial errors use pySerial's `SerialException`, and timeouts raise `TimeoutError`. Requests and replies are serialized within a session. Keep one process in control of the serial port.

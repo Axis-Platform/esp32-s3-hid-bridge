@@ -2,6 +2,7 @@
 
 import argparse
 import sys
+from enum import Enum
 from math import isfinite
 from threading import Lock
 from time import monotonic, perf_counter, sleep
@@ -17,6 +18,16 @@ DRAG_HOLD_MS = 500
 
 class BridgeError(Exception):
     """设备拒绝指令，或响应不符合协议。"""
+
+
+class AndroidKey(str, Enum):
+    HOME = "HOME"
+    BACK = "BACK"
+    RECENTS = "RECENTS"
+    ALL_APPS = "ALL_APPS"
+    VOLUME_UP = "VOLUME_UP"
+    VOLUME_DOWN = "VOLUME_DOWN"
+    VOLUME_MUTE = "VOLUME_MUTE"
 
 
 class HidBridge:
@@ -106,6 +117,23 @@ class HidBridge:
         if not key.isalnum():
             raise ValueError("按键必须为单个键名或 HID Usage ID")
         self._expect(f"KEY {key} {modifiers}", "OK HID_SENT")
+
+    def android_ready(self) -> bool:
+        """查询系统键报告通道是否就绪。"""
+        reply = self.send("ANDROID_STATUS")
+        if reply not in ("OK ANDROID_READY", "OK ANDROID_WAITING"):
+            raise BridgeError(f"未知安卓系统键状态 {reply!r}")
+        return reply == "OK ANDROID_READY"
+
+    def android_key(self, key: AndroidKey | str) -> None:
+        """发送一次安卓系统键按下和释放。"""
+        if not isinstance(key, str):
+            raise ValueError("安卓系统键须为 AndroidKey 或键名")
+        try:
+            key = AndroidKey(key.upper())
+        except ValueError as exc:
+            raise ValueError(f"未知安卓系统键 {key!r}") from exc
+        self._expect(f"ANDROID {key.value}", "OK HID_SENT")
 
     def move(self, x: int, y: int) -> None:
         self._expect(f"MOVE {x} {y}", "OK HID_SENT")

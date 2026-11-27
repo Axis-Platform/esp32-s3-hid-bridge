@@ -2,6 +2,7 @@
 #include <BLE.h>
 #include <USB.h>
 #include <USBHID.h>
+#include <USBHIDConsumerControl.h>
 #include <USBHIDKeyboard.h>
 #include <USBHIDMouse.h>
 
@@ -49,11 +50,13 @@ class UsbAbsolutePointer : public USBHIDDevice {
 };
 
 UsbAbsolutePointer usbAbsolutePointer;
+USBHIDConsumerControl usbConsumer;
 
 constexpr uint8_t reportMap[] = {
     TUD_HID_REPORT_DESC_KEYBOARD(HID_REPORT_ID(HID_REPORT_ID_KEYBOARD)),
     TUD_HID_REPORT_DESC_MOUSE(HID_REPORT_ID(HID_REPORT_ID_MOUSE)),
     BRIDGE_ABSOLUTE_REPORT,
+    TUD_HID_REPORT_DESC_CONSUMER(HID_REPORT_ID(HID_REPORT_ID_CONSUMER_CONTROL)),
 };
 #undef BRIDGE_ABSOLUTE_REPORT
 
@@ -62,6 +65,8 @@ BLEServer bleServer;
 BLECharacteristic bleKeyboard;
 BLECharacteristic bleMouse;
 BLECharacteristic bleAbsolute;
+BLECharacteristic bleConsumer;
+bool consumerReleasePending = false;
 bridge::LineReader input;
 
 void stopBle() {
@@ -69,6 +74,7 @@ void stopBle() {
   bleKeyboard = {};
   bleMouse = {};
   bleAbsolute = {};
+  bleConsumer = {};
   bleServer = {};
 }
 
@@ -98,6 +104,7 @@ bool selectBle() {
   hid.reportMap(reportMap, sizeof(reportMap));
   bleKeyboard = hid.inputReport(HID_REPORT_ID_KEYBOARD);
   bleMouse = hid.inputReport(HID_REPORT_ID_MOUSE);
+  bleConsumer = hid.inputReport(HID_REPORT_ID_CONSUMER_CONTROL);
   bleAbsolute = hid.inputReport(absoluteReportId);
   hid.outputReport(HID_REPORT_ID_KEYBOARD);
   hid.setBatteryLevel(100);
@@ -139,6 +146,7 @@ bool report(uint8_t reportId, const void *data, size_t size) {
     case HID_REPORT_ID_KEYBOARD: characteristic = &bleKeyboard; break;
     case HID_REPORT_ID_MOUSE: characteristic = &bleMouse; break;
     case absoluteReportId: characteristic = &bleAbsolute; break;
+    case HID_REPORT_ID_CONSUMER_CONTROL: characteristic = &bleConsumer; break;
     default: return false;
   }
   return peer && characteristic->isSubscribed(peer.getHandle()) &&
@@ -179,6 +187,49 @@ bool screenReady() {
   return peer && bleAbsolute.isSubscribed(peer.getHandle()) && bleMouse.isSubscribed(peer.getHandle());
 }
 
+bool androidReady() {
+  if (!usingBle) {
+    return usbHid.ready();
+  }
+  const auto peer = encryptedPeer();
+  return peer && bleConsumer.isSubscribed(peer.getHandle());
+}
+
+bool consumerReport(uint16_t usage) {
+  const uint8_t value[] = {static_cast<uint8_t>(usage), static_cast<uint8_t>(usage >> 8)};
+  return report(HID_REPORT_ID_CONSUMER_CONTROL, value, sizeof(value));
+}
+
+bool releaseAndroid() {
+  if (!consumerReleasePending) {
+    return true;
+  }
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    if (consumerReport(0)) {
+      consumerReleasePending = false;
+      return true;
+    }
+    if (attempt < 2) {
+      delay(15);
+    }
+  }
+  return false;
+}
+
+bool androidKey(uint16_t usage) {
+  if (!androidReady() || !releaseAndroid()) {
+    return false;
+  }
+  // 即使按下报告失败，主机也可能已处理该报告，仍需尝试释放。
+  consumerReleasePending = true;
+  const bool pressed = consumerReport(usage);
+  if (pressed) {
+    delay(bridge::config::tapMilliseconds);
+  }
+  const bool released = releaseAndroid();
+  return pressed && released;
+}
+
 const char *sent(bool ok) {
   return ok ? "OK HID_SENT" : "ERR HID_SEND";
 }
@@ -204,9 +255,13 @@ const char *run(const bridge::Command &command) {
       return ready() ? "OK HID_READY" : "OK HID_WAITING";
     case Action::ScreenStatus:
       return screenReady() ? "OK SCREEN_READY" : "OK SCREEN_WAITING";
+    case Action::AndroidStatus:
+      return androidReady() ? "OK ANDROID_READY" : "OK ANDROID_WAITING";
+    case Action::AndroidKey:
+      return sent(androidKey(command.first));
     case Action::Usb:
       if (usingBle) {
-        if (!screen.release()) {
+        if (!screen.release() || !releaseAndroid()) {
           return "ERR HID_SEND";
         }
         stopBle();
@@ -214,7 +269,7 @@ const char *run(const bridge::Command &command) {
       }
       return "OK MODE USB";
     case Action::Ble:
-      if (!usingBle && !screen.release()) {
+      if (!usingBle && (!screen.release() || !releaseAndroid())) {
         return "ERR HID_SEND";
       }
       return selectBle() ? "OK MODE BLE" : "ERR BLE_START";
@@ -244,7 +299,8 @@ const char *run(const bridge::Command &command) {
       const bool keyReleased = releaseReport(true);
       const bool mouseReleased = releaseReport(false);
       const bool screenReleased = screen.release();
-      return sent(keyReleased && mouseReleased && screenReleased);
+      const bool androidReleased = releaseAndroid();
+      return sent(keyReleased && mouseReleased && screenReleased && androidReleased);
     }
   }
   return "ERR COMMAND";

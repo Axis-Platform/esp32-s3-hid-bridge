@@ -18,8 +18,10 @@
 | `MOVE <dx> <dy>` | 相对位移，正值通常为右、下 |
 | `CLICK [LEFT\|RIGHT\|MIDDLE]` | 按下并释放鼠标键，默认左键 |
 | `SCROLL <纵向> [横向]` | 发送相对滚动报告，默认横向为 0 |
-| `RELEASE` | 尝试释放键盘、鼠标以及尚未释放的坐标手势 |
+| `RELEASE` | 尝试释放键盘、鼠标以及尚未释放的坐标手势与系统键 |
 | `SCREEN_STATUS` | 查询绝对坐标及鼠标按键报告是否可用，回复 `OK SCREEN_READY` 或 `OK SCREEN_WAITING` |
+| `ANDROID_STATUS` | 系统键报告通道，返回 `OK ANDROID_READY` 或 `OK ANDROID_WAITING` |
+| `ANDROID <key>` | 按下并释放 [安卓系统键](android-keys.md)，如 `ANDROID BACK` |
 | `POINT <x> <y>` | 绝对定位，无按键报告 |
 | `TAP <x> <y>` / `DOUBLE_TAP <x> <y>` | 单击、双击 |
 | `LONG_PRESS <x> <y> [duration_ms]` | 长按，默认 1000 ms |
@@ -56,6 +58,7 @@
 | `key(usage, modifiers=0)` | 发送键名或整数 HID Usage ID |
 | `move(x, y)` / `click(button="LEFT")` | 鼠标移动、点击 |
 | `scroll(vertical, horizontal=0)` / `release()` | 滚动、发送中性报告 |
+| `android_ready()` / `android_key(key)` | 查询或发送 [安卓系统键](android-keys.md) |
 | `screen(width, height)` | 创建 [像素坐标接口](gestures.md#python-接口) |
 
 设备错误抛出 `BridgeError`，输入格式错误抛出 `ValueError`，串口问题抛出 pySerial 的 `SerialException`，超时抛出 `TimeoutError`。同一会话内请求与响应串行化，端口由一个进程独占。

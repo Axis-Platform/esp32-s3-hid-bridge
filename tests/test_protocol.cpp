@@ -53,6 +53,15 @@ int main() {
   check("CLICK MIDDLE", Action::Click, 4);
   check("RELEASE", Action::Release);
   check("SCREEN_STATUS", Action::ScreenStatus);
+  check("ANDROID_STATUS", Action::AndroidStatus);
+  check("ANDROID HOME", Action::AndroidKey, 0x0223);
+  check("ANDROID BACK", Action::AndroidKey, 0x0224);
+  check("ANDROID RECENTS", Action::AndroidKey, 0x029F);
+  check("ANDROID ALL_APPS", Action::AndroidKey, 0x01A2);
+  check("ANDROID VOLUME_UP", Action::AndroidKey, 0x00E9);
+  check("ANDROID VOLUME_DOWN", Action::AndroidKey, 0x00EA);
+  check("ANDROID VOLUME_MUTE", Action::AndroidKey, 0x00E2);
+  check("KEY HOME", Action::Key, 74);
   check("POINT 0 32767", Action::Point, 0, 32767);
   check("TAP 100 200", Action::Tap, 100, 200);
   check("DOUBLE_TAP 1 2", Action::DoubleTap, 1, 2);
@@ -82,6 +91,11 @@ int main() {
   reject("MOVE 1 2 3", ParseError::Argument);
   reject("MOVE 1", ParseError::Argument);
   reject("MOVE 0x 1", ParseError::Argument);
+  reject("ANDROID", ParseError::Argument);
+  reject("ANDROID HOME 1", ParseError::Argument);
+  reject("ANDROID APP_SWITCH", ParseError::Argument);
+  reject("ANDROID 0x0223", ParseError::Argument);
+  reject("ANDROID_STATUS HOME", ParseError::Argument);
   reject("POINT -1 10", ParseError::Range);
   reject("TAP 32768 1", ParseError::Range);
   reject("DOUBLE_TAP 1 2 3", ParseError::Argument);
