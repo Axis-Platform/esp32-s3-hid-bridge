@@ -1,0 +1,165 @@
+#include "protocol.h"
+
+#include <errno.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace bridge {
+namespace {
+
+bool number(const char *token, long &value) {
+  if (!token || !*token) {
+    return false;
+  }
+  const char *digits = (*token == '+' || *token == '-') ? token + 1 : token;
+  const int base = strncmp(digits, "0x", 2) == 0 || strncmp(digits, "0X", 2) == 0 ? 16 : 10;
+  char *end;
+  errno = 0;
+  value = strtol(token, &end, base);
+  return end != token && *end == '\0' && errno != ERANGE;
+}
+
+int keyUsage(const char *key) {
+  if (!key) {
+    return 0;
+  }
+  if (key[1] == '\0') {
+    if (*key >= 'A' && *key <= 'Z') {
+      return 4 + *key - 'A';
+    }
+    if (*key >= '1' && *key <= '9') {
+      return 30 + *key - '1';
+    }
+    if (*key == '0') {
+      return 39;
+    }
+  }
+
+  static constexpr struct {
+    const char *name;
+    int usage;
+  } namedKeys[] = {
+      {"ENTER", 40}, {"ESC", 41}, {"BACKSPACE", 42}, {"TAB", 43}, {"SPACE", 44},
+      {"HOME", 74}, {"PAGEUP", 75}, {"DELETE", 76}, {"END", 77}, {"PAGEDOWN", 78},
+      {"RIGHT", 79}, {"LEFT", 80}, {"DOWN", 81}, {"UP", 82},
+  };
+  for (const auto &named : namedKeys) {
+    if (strcmp(key, named.name) == 0) {
+      return named.usage;
+    }
+  }
+
+  long value;
+  if (*key == 'F' && number(key + 1, value) && value >= 1 && value <= 24) {
+    return value <= 12 ? 57 + value : 91 + value;
+  }
+  if (number(key, value) && value >= 4 && value <= 0xA4) {
+    return value;
+  }
+  return 0;
+}
+
+ParseError delta(const char *x, const char *y, bool optionalY, Command &command) {
+  long first, second = 0;
+  if (!number(x, first) || ((!optionalY || y) && !number(y, second))) {
+    return ParseError::Argument;
+  }
+  if (first < -127 || first > 127 || second < -127 || second > 127) {
+    return ParseError::Range;
+  }
+  command.first = first;
+  command.second = second;
+  return ParseError::None;
+}
+
+}  // namespace
+
+ParseError parse(char *line, Command &command) {
+  command = {};
+  char *next = nullptr;
+  const char *verb = strtok_r(line, " ", &next);
+  const char *first = strtok_r(nullptr, " ", &next);
+  const char *second = strtok_r(nullptr, " ", &next);
+  if (!verb) {
+    return ParseError::Command;
+  }
+  if (strtok_r(nullptr, " ", &next)) {
+    return ParseError::Argument;
+  }
+
+  static constexpr struct {
+    const char *verb;
+    Action action;
+  } simpleCommands[] = {
+      {"PING", Action::Ping}, {"INFO", Action::Info}, {"STATUS", Action::Status}, {"RELEASE", Action::Release},
+  };
+  for (const auto &simple : simpleCommands) {
+    if (strcmp(verb, simple.verb) == 0) {
+      command.action = simple.action;
+      return first ? ParseError::Argument : ParseError::None;
+    }
+  }
+  if (strcmp(verb, "MODE") == 0) {
+    if (first && !second && (strcmp(first, "USB") == 0 || strcmp(first, "BLE") == 0)) {
+      command.action = strcmp(first, "USB") == 0 ? Action::Usb : Action::Ble;
+      return ParseError::None;
+    }
+    return ParseError::Argument;
+  }
+  if (strcmp(verb, "MOVE") == 0 || strcmp(verb, "SCROLL") == 0) {
+    const bool scroll = strcmp(verb, "SCROLL") == 0;
+    command.action = scroll ? Action::Scroll : Action::Move;
+    return delta(first, second, scroll, command);
+  }
+  if (strcmp(verb, "CLICK") == 0) {
+    command.action = Action::Click;
+    if (second) {
+      return ParseError::Argument;
+    }
+    if (!first || strcmp(first, "LEFT") == 0) {
+      command.first = 1;
+    } else if (strcmp(first, "RIGHT") == 0) {
+      command.first = 2;
+    } else if (strcmp(first, "MIDDLE") == 0) {
+      command.first = 4;
+    } else {
+      return ParseError::Argument;
+    }
+    return ParseError::None;
+  }
+  if (strcmp(verb, "KEY") == 0) {
+    command.action = Action::Key;
+    command.first = keyUsage(first);
+    long modifiers = 0;
+    if (!command.first || (second && !number(second, modifiers))) {
+      return ParseError::Argument;
+    }
+    if (modifiers < 0 || modifiers > 255) {
+      return ParseError::Range;
+    }
+    command.second = modifiers;
+    return ParseError::None;
+  }
+  return ParseError::Command;
+}
+
+LineReader::Result LineReader::push(uint8_t byte) {
+  if (byte == '\n') {
+    line_[length_] = '\0';
+    const auto result = invalid_ ? Result::Invalid : Result::Complete;
+    length_ = 0;
+    invalid_ = false;
+    carriageReturn_ = false;
+    return result;
+  }
+  if (byte == '\r' && !carriageReturn_) {
+    carriageReturn_ = true;
+  } else if (carriageReturn_ || length_ == kMaxLine || byte < 32 || byte > 126) {
+    invalid_ = true;
+  } else if (!invalid_) {
+    line_[length_++] = static_cast<char>(byte);
+  }
+  return Result::Pending;
+}
+
+}  // namespace bridge

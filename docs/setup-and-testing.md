@@ -1,0 +1,63 @@
+# 配置、配对和验收
+
+## 固件配置
+
+编辑 `firmware/hid_bridge/bridge_config.h` 后重新编译。
+
+| 配置 | 默认值 | 作用 |
+| --- | --- | --- |
+| `uartBaud` | `115200` | 串口波特率，客户端 `--baud` 必须一致 |
+| `uartRx` / `uartTx` | `-1` | 沿用板型定义的 UART0 引脚，也可指定实际 GPIO |
+| `usbName` | `ESP32-S3 HID Bridge` | USB 产品名 |
+| `bleName` | `ESP32 HID Bridge` | 蓝牙广播名，建议使用简短 ASCII 名称 |
+| `bootInBleMode` | `false` | 上电默认 USB，设为 true 则尝试启动 BLE |
+| `tapMilliseconds` | `30` | 按下与释放之间的时间 |
+
+客户端可使用 `--baud`、`--timeout`、`--settle`，分别配置波特率、响应超时和打开串口后的等待时间。用 pySerial 枚举端口：
+
+```bash
+python -m serial.tools.list_ports -v
+```
+
+## BLE 配对与切换
+
+1. 电脑用 UART 连接开发板，并打开持续控制会话。
+2. 发送 `MODE BLE`。从目标设备的蓝牙设置选择 `ESP32 HID Bridge`。
+3. 回到 UART 会话查询 `STATUS`。等待 `OK HID_READY` 后开始输入。
+4. 发送 `MODE USB` 会停止 BLE 并断开当前主机。再次选择 BLE 会恢复广播。主机可能使用已有配对自动重连。
+
+BLE 使用带绑定的加密 Just Works 配对。在受控测试环境配对，避免附近其他主机抢先连接。USB/OTG 口在 BLE 模式仍可被枚举，键鼠报告只发往所选模式。
+
+如果目标发现了桥接设备但无法就绪，确认目标支持 BLE HID 和报告协议。遇到旧配对或缓存时，可在目标蓝牙设置中忽略该设备，再发 `MODE USB`、`MODE BLE` 并重新配对。如果在 Mac 上打开串口时设备消失，可提高 `--settle` 并保持同一个持续会话。
+
+## 自动化测试
+
+从仓库根目录执行：
+
+```bash
+python -m pip install -r requirements.txt pytest ruff
+python -m pytest -q
+ruff check .
+ruff format --check .
+c++ -std=c++17 -Wall -Wextra -Werror -pedantic firmware/hid_bridge/protocol.cpp tests/test_protocol.cpp -o /tmp/hid-protocol-test
+/tmp/hid-protocol-test
+```
+
+C++ 测试运行固件实际使用的解析器，覆盖帧分段、异常帧后的恢复、命令参数与 HID 编码。Python 测试覆盖握手、拒绝错误设备、超时与不重发、连续会话、类型化接口，并在类 Unix 上用伪终端通过真实 pySerial 驱动验证通信。GitHub Actions 同时编译 ESP32-S3 固件。
+
+## 实板回归步骤
+
+设置环境变量可运行串口实板冒烟测试。它检查重复切换、错误帧处理和后续请求恢复，结束时尝试恢复起始模式。串口需空闲，从其他窗口关闭正在占用串口的客户端。
+
+```bash
+HID_BRIDGE_PORT="$port" python -m pytest -q tests/test_board.py
+```
+
+
+1. USB 模式确认目标识别且 `STATUS` 就绪。观测键盘按下与释放、鼠标移动、点击按下与释放。
+2. 切换 BLE。配对前观测 `STATUS` 等待，输入命令返回 `ERR HID_SEND`。
+3. 配对后重复第 1 步的键鼠观测。确认当前输出经 BLE 到达。
+4. 切回 USB，再切回 BLE，检查既有配对重连。若重新配对或主机迁移，记录主机系统和配对流程。
+5. 给固件发送越界参数、超长帧、无效命令。错误后验证下一条 `PING` 或 `STATUS` 仍可正常处理。
+
+串口 ACK、配对状态、目标应用收到事件是三个独立的验收证据。通过一种主机的测试后，仍需在目标车机或台架上复测。

@@ -1,0 +1,50 @@
+# 串口协议与 Python API
+
+## 帧格式
+
+使用 USB 转 UART 口，默认 115200 baud、8N1、无流控。请求是 1 至 63 个可打印 ASCII 字符，以 LF 或 CRLF 结束。指令和键名区分大小写。每发一条先等待一行回复，再发送下一条。过长、含非 ASCII 字节或带嵌入 CR 的行会丢弃到下一次 LF。启动提示 `READY ESP32_HID_BRIDGE 1` 可能出现在握手前。
+
+先发 `PING` 确认回复为 `OK ESP32_HID_BRIDGE 1`。响应为 `OK <结果>` 或 `ERR <错误码>`。BLE 模式首次初始化需要额外时间，调用方可为切换命令设置更长的回复超时。
+
+| 请求 | 说明 |
+| --- | --- |
+| `PING` | 识别固件和协议版本 |
+| `INFO` | 当前模式，回复 `OK MODE USB` 或 `OK MODE BLE` |
+| `STATUS` | `OK HID_READY` 表示就绪，`OK HID_WAITING` 表示等待主机 |
+| `MODE USB` / `MODE BLE` | 切换输出，回复 `OK MODE <模式>`。同一模式可重复选择 |
+| `KEY <键> [修饰位]` | 按下并释放。键名见下文 |
+| `MOVE <dx> <dy>` | 相对位移，正值通常为右、下 |
+| `CLICK [LEFT\|RIGHT\|MIDDLE]` | 按下并释放鼠标键，默认左键 |
+| `SCROLL <纵向> [横向]` | 发送相对滚动报告，默认横向为 0 |
+| `RELEASE` | 发送中性的键盘和鼠标报告 |
+
+位移及滚动每轴范围为 −127 至 127，可用十进制或带 `0x` 前缀的十六进制。键名包括 `A`–`Z`、`0`–`9`、`F1`–`F24`、`ENTER`、`ESC`、`BACKSPACE`、`TAB`、`SPACE`、`HOME`、`END`、`PAGEUP`、`PAGEDOWN`、`DELETE`、`UP`、`DOWN`、`LEFT`、`RIGHT`。也可用键盘页 HID Usage ID，例如 `KEY 0x04`。单字符数字按数字键处理。键名描述物理键，输入字符取决于目标的键盘布局。
+
+修饰位用整数 0–255，位 0–7 依序是左 Ctrl、Shift、Alt、GUI 和右 Ctrl、Shift、Alt、GUI。例如 `KEY A 0x02` 为左 Shift 加 A。
+
+`OK HID_SENT` 表示 USB 报告传输成功，或 BLE 协议栈接受了通知。应用是否消费输入需要从目标侧观测。BLE 就绪需要单台加密连接，以及键盘和鼠标两个输入报告订阅。按键与点击会在释放失败时有限次补发中性报告。
+
+| 错误 | 含义 |
+| --- | --- |
+| `ERR LINE` | 行太长或存在无效字节 |
+| `ERR COMMAND` | 未知指令 |
+| `ERR ARGUMENT` | 参数缺失、格式错误或键名无效 |
+| `ERR RANGE` | 参数超出范围 |
+| `ERR BLE_START` | BLE 初始化或广播启动失败 |
+| `ERR HID_SEND` | 端点未就绪或报告发送失败 |
+
+超时时，输入可能已经执行。Python 客户端关闭串口并抛出异常，调用方应核对目标状态，再选择是否重新建立连接。
+
+## Python API
+
+| 方法 | 行为 |
+| --- | --- |
+| `HidBridge(port, baud=115200, timeout=3, settle=0.7)` | 创建客户端。进入上下文时打开 UART 和校验固件标识 |
+| `set_mode("USB")` / `set_mode("BLE")` | 切换传输 |
+| `is_ready()` | 返回当前模式是否就绪 |
+| `send(command)` | 发送原始请求并返回完整 `OK …` 响应 |
+| `key(usage, modifiers=0)` | 发送键名或整数 HID Usage ID |
+| `move(x, y)` / `click(button="LEFT")` | 鼠标移动、点击 |
+| `scroll(vertical, horizontal=0)` / `release()` | 滚动、发送中性报告 |
+
+设备错误抛出 `BridgeError`，输入格式错误抛出 `ValueError`，串口问题抛出 pySerial 的 `SerialException`，超时抛出 `TimeoutError`。同一会话内请求与响应串行化，端口由一个进程独占。

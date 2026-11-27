@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "esp32-s3-hid-bridge"
+version = "0.1.0"
+description = "ESP32-S3 UART to USB and Bluetooth LE HID bridge client"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["pyserial>=3.5,<4"]
+
+[project.scripts]
+esp32-hid-bridge = "esp32_hid_bridge:main"
+
+[tool.setuptools]
+py-modules = ["esp32_hid_bridge"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
