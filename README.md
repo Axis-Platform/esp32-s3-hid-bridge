@@ -19,7 +19,7 @@
 | USB | 接开发板的 USB 转 UART 口 | 接开发板的原生 USB/OTG 口 |
 | BLE | 接开发板的 USB 转 UART 口 | 从蓝牙设置配对 **ESP32 HID Bridge** |
 
-有线模式需要带原生 USB 数据口的 ESP32-S3 开发板。原生 USB/OTG 和 USB 转 UART 是两个独立端口。无线模式需要目标设备支持 BLE HID（HID over GATT）。车机应在驻车状态或台架上验证。
+有线模式需要带原生 USB 数据口的 ESP32-S3 开发板。原生 USB/OTG 和 USB 转 UART 是两个独立端口，均需使用可传输数据的线缆。无线模式只需控制电脑侧的 UART 连线，目标设备需支持 BLE HID（HID over GATT）。
 
 ## 从源码烧录
 
@@ -61,13 +61,13 @@ MODE USB
 
 也可以用 `python -m pip install .` 安装本项目，然后执行 `esp32-hid-bridge "$port"`。
 
-也可以单独查询状态，例如 `python send_command.py "$port" STATUS`。部分 USB 转 UART 芯片在打开端口时会重启开发板，重启恢复固件配置的默认模式。持续控制时请保持同一个会话。Posix 下按 Ctrl+D 退出，Windows 下可按 Ctrl+Z 后回车。
+单独查询状态时，可执行 `python send_command.py "$port" STATUS`。部分 USB 转 UART 芯片在打开端口时会重启开发板，重启恢复固件配置的默认模式。持续控制时请保持同一个会话。POSIX 下按 Ctrl+D 退出，Windows 下可按 Ctrl+Z 后回车。
 
 如果控制电脑也是目标设备，请把输入焦点放在可接收测试按键的窗口，并让点击落在该窗口的测试区域。
 
 ## 按屏幕坐标操作
 
-座舱自动化可使用 `tap`、`double_tap`、`long_press`、`swipe` 和 `drag`。传入目标屏的实际逻辑尺寸，坐标从左上角 `(0, 0)` 起算，右下角为 `(width-1, height-1)`。先用 `POINT` 目测准星或指针是否到达指定位置，再运行手势。
+座舱自动化可使用 `tap`、`double_tap`、`long_press`、`swipe` 和 `drag`。传入目标屏的实际逻辑尺寸，坐标从左上角 `(0, 0)` 起算，右下角为 `(width-1, height-1)`。用下列命令启动带屏幕尺寸的会话。若上一节的会话仍占用串口，先退出。需要 BLE 时，在新会话中发送 `MODE BLE`，等待目标重新连上或配对。
 
 ```bash
 python send_command.py "$port" --screen 1920 1080
@@ -75,7 +75,11 @@ python send_command.py "$port" --screen 1920 1080
 
 ```text
 SCREEN_STATUS
-POINT 960 540
+```
+
+等到 `OK SCREEN_READY` 后发送 `POINT 960 540`。在目标屏确认落点，再逐项尝试以下手势。
+
+```text
 TAP 960 540
 DOUBLE_TAP 960 540
 LONG_PRESS 960 540 800
@@ -87,6 +91,8 @@ DRAG 500 540 1100 540 1000
 
 ## Python 接口
 
+先用 `POINT` 确认目标显示屏和坐标映射，再运行以下示例。
+
 ```python
 from esp32_hid_bridge import HidBridge
 
@@ -95,8 +101,7 @@ with HidBridge("/dev/cu.usbserial-example", timeout=5) as bridge:
     screen = bridge.screen(1920, 1080)
     if screen.is_ready():
         screen.point(960, 540)
-        # 首次连接时先确认 POINT 在目标屏的实际落点。
-        result = screen.tap(960, 540)
+        screen.tap(960, 540)
         screen.swipe(1400, 540, 500, 540, duration_ms=300)
 ```
 

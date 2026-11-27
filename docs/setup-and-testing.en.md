@@ -15,7 +15,7 @@ Edit `firmware/hid_bridge/bridge_config.h` and rebuild the sketch.
 | `usbName` | `ESP32-S3 HID Bridge` | USB product name |
 | `bleName` | `ESP32 HID Bridge` | BLE advertising name. Use a short ASCII name |
 | `bootInBleMode` | `false` | Start in USB mode by default. Set to true to attempt BLE at startup |
-| `tapMilliseconds` | `30` | Time between button press and release for a tap |
+| `tapMilliseconds` | `30` | Firmware delay between press and release for `KEY`, `CLICK`, `ANDROID`, and each click of `TAP` or `DOUBLE_TAP` |
 
 Use `--baud`, `--timeout`, and `--settle` for the client's baud rate, reply timeout, and settling time after opening the serial port. List serial ports with pySerial:
 
@@ -28,15 +28,15 @@ python -m serial.tools.list_ports -v
 1. Connect the PC to the board's UART port and open a persistent control session.
 2. Send `MODE BLE`. Select `ESP32 HID Bridge` in the target's Bluetooth settings.
 3. Query `STATUS` from the UART session. Wait for `OK HID_READY` before sending input.
-4. Send `MODE USB` to stop BLE and disconnect its current host. Selecting BLE again resumes advertising. A previously paired host can reconnect using its bond.
+4. A successful `MODE USB` stops BLE and disconnects its current host. Selecting BLE again resumes advertising. A previously paired host can reconnect using its bond.
 
 The bridge uses encrypted Just Works pairing with bonding. Pair in a controlled test environment to avoid another host connecting first. The native USB port may still enumerate in BLE mode. Input goes to the selected transport.
 
-If the target discovers the bridge but fails to become ready, check BLE HID and report protocol support. To clear a stale pairing or descriptor cache, forget the device on the host, send `MODE USB`, then `MODE BLE` and pair again. If opening the UART on a Mac causes the device to disappear, try increasing `--settle` and keep the same session open.
+If the target discovers the bridge but fails to become ready, check BLE HID and report protocol support. If the host may be using a stale pairing or descriptor cache, forget the device on the host, send `MODE USB` followed by `MODE BLE`, and pair again. Opening the serial port may reset the board and restore its startup mode. If the firmware is still booting when the client sends `PING`, increase `--settle`. During a test sequence, keep the same serial session open.
 
 ## Automated tests
 
-Run from the repository root:
+From the repository root, use Python for the client tests. The last four commands use a POSIX shell and a C++17 compiler.
 
 ```bash
 python -m pip install -r requirements.txt pytest ruff
@@ -53,17 +53,27 @@ The C++ tests exercise the firmware parser and gesture state machine, including 
 
 ## Hardware regression
 
-Set the environment variable to run a serial smoke test. It checks repeated mode switching, invalid input, and recovery, then attempts to restore the initial mode. Close any other client using the serial port.
+Set the environment variable to run a serial smoke test. It checks repeated mode switching, readiness replies, invalid commands, and serial recovery, then attempts to restore the initial mode. Close any other client using the serial port.
 
 ```bash
+port='<UART device path>'
 HID_BRIDGE_PORT="$port" python -m pytest -q tests/test_board.py
 ```
 
+On Windows PowerShell, replace `COM5` with the actual port.
+
+```powershell
+$env:HID_BRIDGE_PORT = "COM5"
+python -m pytest -q tests/test_board.py
+Remove-Item Env:HID_BRIDGE_PORT
+```
+
 1. In USB mode, check target enumeration and wait for `STATUS` to report ready. Observe key press and release, mouse movement, and click press and release.
-2. Switch to BLE. Before pairing, verify that `STATUS` reports waiting and an input command returns `ERR HID_SEND`.
+2. Switch to BLE. With no BLE host connected, verify that `STATUS` reports waiting and an input command returns `ERR HID_SEND`.
 3. After pairing, repeat the keyboard and mouse checks from step 1. Confirm that the input arrives over BLE.
 4. Switch back to USB, then back to BLE. Check reconnection with the saved pairing. Record the target OS and pairing flow if you switch hosts or pair again.
 5. Send out-of-range values, oversized frames, and invalid commands. Check that a subsequent `PING` or `STATUS` succeeds.
 6. Use a dedicated test UI and follow the [coordinate-gesture verification steps](gestures.en.md#verify-the-target).
+7. If the test uses Android navigation or volume controls, check `ANDROID_STATUS` and verify the UI or audio response to each required [system key](android-keys.en.md) on each transport.
 
 A serial acknowledgement, the pairing state, and events observed in the target application are separate evidence. Repeat the tests on the actual head unit or bench.

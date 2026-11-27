@@ -19,7 +19,7 @@ Test on a bench or with the vehicle parked. [Head-unit compatibility checklist a
 | USB | Connect to the board's USB-to-UART port | Connect to the board's native USB/OTG port |
 | BLE | Connect to the board's USB-to-UART port | Pair **ESP32 HID Bridge** in Bluetooth settings |
 
-USB mode requires a board with a native USB data port separate from the USB-to-UART port. BLE mode requires BLE HID host support on the target.
+USB mode requires a board with a native USB data port separate from the USB-to-UART port. Use data-capable cables. BLE mode only needs the UART cable on the control side and requires BLE HID host support on the target.
 
 ## Build and flash
 
@@ -65,7 +65,7 @@ If the same computer receives the input, focus a test window and place the point
 
 ## Use screen coordinates
 
-Set the target's logical display dimensions. Pixel coordinates go from top-left `(0, 0)` to bottom-right `(width-1, height-1)`. Verify pointer placement with `POINT` before sending gestures.
+Set the target's logical display dimensions. Pixel coordinates go from top-left `(0, 0)` to bottom-right `(width-1, height-1)`. Start a session with screen dimensions as shown below. Close the previous session first if it still owns the port. For BLE, send `MODE BLE` in the new session and wait for the target to reconnect or pair.
 
 ```bash
 python send_command.py "$port" --screen 1920 1080
@@ -73,7 +73,11 @@ python send_command.py "$port" --screen 1920 1080
 
 ```text
 SCREEN_STATUS
-POINT 960 540
+```
+
+Wait for `OK SCREEN_READY`, then send `POINT 960 540`. Check its actual placement on the target before trying the following gestures.
+
+```text
 TAP 960 540
 DOUBLE_TAP 960 540
 LONG_PRESS 960 540 800
@@ -85,6 +89,8 @@ The bridge uses absolute pointer positions and the left mouse button. Applicatio
 
 ## Python API
 
+Run this example after confirming the target display and coordinates with `POINT`.
+
 ```python
 from esp32_hid_bridge import HidBridge
 
@@ -93,8 +99,7 @@ with HidBridge("/dev/cu.usbserial-example", timeout=5) as bridge:
     screen = bridge.screen(1920, 1080)
     if screen.is_ready():
         screen.point(960, 540)
-        # On a new target, verify where POINT lands before sending gestures.
-        result = screen.tap(960, 540)
+        screen.tap(960, 540)
         screen.swipe(1400, 540, 500, 540, duration_ms=300)
 ```
 

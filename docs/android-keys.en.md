@@ -2,7 +2,7 @@
 
 [简体中文](android-keys.md) · English
 
-System keys use HID Consumer Control reports over USB or BLE. The command names and Python API distinguish the system home screen, recent apps, and all apps. Regular `KEY HOME` still sends the keyboard Home key used for text navigation.
+System keys use HID Consumer Control reports over USB or BLE. The command names and Python API distinguish the system home screen, recent apps, and all apps. Regular `KEY HOME` sends the keyboard-page Home key, which apps commonly use for text navigation.
 
 ## Serial and CLI
 
@@ -10,12 +10,17 @@ Connect to the target using the [configuration and pairing guide](setup-and-test
 
 ```text
 ANDROID_STATUS
+```
+
+Once the channel reports `OK ANDROID_READY`, send one key at a time.
+
+```text
 ANDROID HOME
 ANDROID BACK
 ANDROID ALL_APPS
 ```
 
-`ANDROID_STATUS` returns `OK ANDROID_READY` or `OK ANDROID_WAITING`. BLE readiness means an encrypted connection has subscribed to system-key reports. `OK HID_SENT` acknowledges report transport. Check the UI to confirm the system action.
+`ANDROID_STATUS` returns `OK ANDROID_READY` or `OK ANDROID_WAITING`. In USB, readiness means that the shared USB HID endpoint can accept a report. In BLE, readiness means that the single encrypted peer has subscribed to system-key reports. `OK HID_SENT` acknowledges report transport. Check the UI to confirm the system action.
 
 | Key | Intended action | Consumer Usage |
 | --- | --- | --- |
@@ -43,6 +48,6 @@ with HidBridge("/dev/cu.usbserial-example") as bridge:
 
 ## Target compatibility
 
-System handling depends on the Android version, vendor key layout, and launcher. Older Android versions may lack a `RECENTS` mapping. Launchers may handle or intercept `ALL_APPS`. [Android key codes](https://developer.android.com/reference/android/view/KeyEvent) · [AOSP generic key layout](https://android.googlesource.com/platform/frameworks/base.git/%2B/refs/heads/main/data/keyboards/Generic.kl)
+System handling depends on the Android version, vendor key layout, and launcher. Older Android versions may lack a `RECENTS` mapping. The firmware sends `0x01A2` for `ALL_APPS`. AOSP includes a fallback mapping for that Usage, and the launcher determines whether an app list opens. Check volume changes on the audio stream used in the test. [Android key codes](https://developer.android.com/reference/android/view/KeyEvent) · [AOSP generic key layout](https://android.googlesource.com/platform/frameworks/base.git/%2B/refs/heads/main/data/keyboards/Generic.kl)
 
 After upgrading from earlier firmware, forget the bridge in the target's Bluetooth settings and pair again so the target reads the updated HID report descriptor.
