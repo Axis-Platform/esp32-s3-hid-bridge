@@ -1,5 +1,9 @@
 # 配置、配对和验收
 
+简体中文 · [English](setup-and-testing.en.md)
+
+车机首接请先按 [座舱兼容性检查](cockpit-testing.md) 验证端口、BLE HID 和目标应用响应。
+
 ## 固件配置
 
 编辑 `firmware/hid_bridge/bridge_config.h` 后重新编译。

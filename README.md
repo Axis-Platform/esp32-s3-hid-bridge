@@ -1,6 +1,16 @@
 # ESP32-S3 HID Bridge
 
-用 ESP32-S3 把串口指令转换成 USB 或低功耗蓝牙（BLE）键鼠事件。适合给设备台架发送可重复的输入。提供命令行、Python 客户端和公开的串口协议。
+简体中文 · [English](README.en.md)
+
+面向智能座舱的人机界面（HMI）测试工具。测试电脑通过串口控制 ESP32-S3，由开发板向车机发送 USB 或低功耗蓝牙（BLE）键鼠输入。可用于重复执行菜单导航、列表滚动和文本输入。提供命令行、Python 客户端和公开串口协议。
+
+## 使用前先验证车机
+
+- **USB**：选支持 USB 主机模式和 HID 的车机数据口。先插已知可用的有线鼠标，确认能在目标界面移动指针、点击和滚动。
+- **蓝牙**：用明确支持 BLE HID（HID over GATT）的鼠标做基线，验证车机能发现、配对并接收实际输入。电话、音乐或通过 2.4 GHz USB 接收器工作的鼠标都不能证明 BLE HID 可用。
+- **坐标与观测**：普通鼠标通过后，用开发板的 `POINT` 验证绝对定位，再逐项验收手势。使用相机或经授权的采集链路单独观测车机画面和声音。
+
+在驻车状态或台架上使用。 [车机兼容性检查与测试流程](docs/cockpit-testing.md)
 
 ## 接线
 
@@ -51,7 +61,6 @@ MODE USB
 
 也可以用 `python -m pip install .` 安装本项目，然后执行 `esp32-hid-bridge "$port"`。
 
-
 也可以单独查询状态，例如 `python send_command.py "$port" STATUS`。部分 USB 转 UART 芯片在打开端口时会重启开发板，重启恢复固件配置的默认模式。持续控制时请保持同一个会话。Posix 下按 Ctrl+D 退出，Windows 下可按 Ctrl+Z 后回车。
 
 如果控制电脑也是目标设备，请把输入焦点放在可接收测试按键的窗口，并让点击落在该窗口的测试区域。
@@ -95,4 +104,4 @@ with HidBridge("/dev/cu.usbserial-example", timeout=5) as bridge:
 
 - [配置、配对和真机验收](docs/setup-and-testing.md)
 - [串口协议与 Python API](docs/protocol.md)
-- [MIT 许可证](LICENSE)
+- [Apache License 2.0](LICENSE)

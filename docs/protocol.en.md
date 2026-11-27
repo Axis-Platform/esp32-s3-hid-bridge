@@ -1,0 +1,61 @@
+# Serial protocol and Python API
+
+[简体中文](protocol.md) · English
+
+## Framing
+
+Use the USB-to-UART port. Defaults are 115200 baud, 8N1, and no flow control. Requests contain 1 to 63 printable ASCII characters and end with LF or CRLF. Commands and key names are case-sensitive. Wait for one reply before sending the next command. The firmware discards oversized lines and lines with invalid bytes or embedded CR through the next LF. The startup line `READY ESP32_HID_BRIDGE 1` may appear before the handshake.
+
+Send `PING` first and expect `OK ESP32_HID_BRIDGE 1`. Responses are `OK <result>` or `ERR <code>`. The first switch to BLE may take longer because it initializes the BLE stack. Allow additional reply time if needed.
+
+| Request | Behavior |
+| --- | --- |
+| `PING` | Read firmware identity and protocol version |
+| `INFO` | Read the mode as `OK MODE USB` or `OK MODE BLE` |
+| `STATUS` | Returns `OK HID_READY` or `OK HID_WAITING` |
+| `MODE USB` / `MODE BLE` | Selects the transport and returns `OK MODE <mode>`. You can select the current mode again |
+| `KEY <key> [modifiers]` | Presses and releases a key |
+| `MOVE <dx> <dy>` | Moves the mouse by relative units. Positive values generally move right and down |
+| `CLICK [LEFT\|RIGHT\|MIDDLE]` | Presses and releases a mouse button. Default is left |
+| `SCROLL <vertical> [horizontal]` | Sends relative scroll values. Horizontal defaults to zero |
+| `RELEASE` | Attempts to release keyboard, mouse, and a pending coordinate gesture |
+| `SCREEN_STATUS` | Returns `OK SCREEN_READY` or `OK SCREEN_WAITING` for absolute-position and mouse-button reports |
+| `POINT <x> <y>` | Sets absolute position without a button press |
+| `TAP <x> <y>` / `DOUBLE_TAP <x> <y>` | Clicks once or twice |
+| `LONG_PRESS <x> <y> [duration_ms]` | Holds at one point. Default is 1000 ms |
+| `SWIPE <x1> <y1> <x2> <y2> [duration_ms]` | Presses and moves immediately. Default is 500 ms |
+| `DRAG <x1> <y1> <x2> <y2> [duration_ms]` | Holds at the start before moving. Default total is 1000 ms |
+
+Movement and scroll accept −127 to 127 per axis in decimal or hexadecimal with a `0x` prefix. Key names include `A`–`Z`, `0`–`9`, `F1`–`F24`, `ENTER`, `ESC`, `BACKSPACE`, `TAB`, `SPACE`, `HOME`, `END`, `PAGEUP`, `PAGEDOWN`, `DELETE`, `UP`, `DOWN`, `LEFT`, and `RIGHT`. You can also send a keyboard-page HID Usage ID, such as `KEY 0x04`. A single digit represents that number key. The target keyboard layout determines the character a physical key produces.
+
+Raw coordinates use the HID range of 0–32767. The CLI with `--screen WIDTH HEIGHT` and Python's `bridge.screen(width, height)` accept pixels. [Coordinate mapping and timing](gestures.en.md)
+
+Modifiers are integers from 0 to 255. Bits 0–7 are left Ctrl, Shift, Alt, and GUI, followed by right Ctrl, Shift, Alt, and GUI. `KEY A 0x02` sends left Shift with A.
+
+`OK HID_SENT` indicates a successful USB report transfer or a notification accepted by the BLE stack. Observe the target to verify that the application consumed the input. BLE readiness requires one encrypted connection. `STATUS` checks keyboard and relative mouse subscriptions. `SCREEN_STATUS` checks absolute position and mouse button subscriptions. The firmware retries neutral reports a bounded number of times if a release fails.
+
+| Error | Meaning |
+| --- | --- |
+| `ERR LINE` | Line is oversized or contains invalid bytes |
+| `ERR COMMAND` | Unknown command |
+| `ERR ARGUMENT` | Missing or malformed argument, or invalid key name |
+| `ERR RANGE` | Value out of range |
+| `ERR BLE_START` | BLE initialization or advertising failed |
+| `ERR HID_SEND` | Endpoint not ready or report delivery failed |
+
+A timed-out input may have already executed. The Python client closes the serial connection and raises an exception. Check the target before reconnecting or sending another command.
+
+## Python API
+
+| Method | Behavior |
+| --- | --- |
+| `HidBridge(port, baud=115200, timeout=3, settle=0.7)` | Creates the client. Entering the context opens UART and verifies the firmware identity |
+| `set_mode("USB")` / `set_mode("BLE")` | Selects the transport |
+| `is_ready()` | Reports readiness for the active mode |
+| `send(command, timeout=None)` | Sends a raw request and returns the full `OK …` reply. Accepts a per-request reply timeout |
+| `key(usage, modifiers=0)` | Sends a named key or integer HID Usage ID |
+| `move(x, y)` / `click(button="LEFT")` | Moves or clicks the mouse |
+| `scroll(vertical, horizontal=0)` / `release()` | Scrolls or sends neutral reports |
+| `screen(width, height)` | Creates a [pixel-coordinate interface](gestures.en.md#python-api) |
+
+Device errors raise `BridgeError`. Invalid input raises `ValueError`. Serial errors use pySerial's `SerialException`, and timeouts raise `TimeoutError`. Requests and replies are serialized within a session. Keep one process in control of the serial port.
