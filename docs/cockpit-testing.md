@@ -41,4 +41,8 @@ Android 输入框架支持标准 HID 键鼠。Android Automotive 兼容性要求
 
 ## Android 平板参考实测
 
-一台 Android 平板已实测通过 BLE 配对、A 键输入和相对鼠标移动。绝对定位时，串口返回 `OK SCREEN_READY`，两点往返报告均返回 `OK HID_SENT`，但平板上未观测到指针跳转，因此未判定绝对定位或坐标手势通过。车机仍须按上述步骤单独验收。
+一台 Android 13 平板通过了 BLE 配对、A 键输入和相对鼠标移动。两次 `POINT` 坐标往返均收到固件发送成功应答，目视未看到指针跳转。
+
+随后用 ADB 观测，键鼠激励仍由 ESP32 经 BLE 发出。对同一鼠标输入节点，前后两次相对位移均产生内核 `EV_REL/REL_X/REL_Y` 和 Android 分发的 `MotionEvent`。夹在中间的两次 `POINT` 均产生 `EV_ABS/ABS_X/ABS_Y`，数值与指令一致，Android 分发记录中未出现对应鼠标移动。系统将该设备分类为外接鼠标并使用 `Cursor Input Mapper`。这一结果与 AOSP 的相对鼠标映射机制一致。 [AOSP 鼠标输入映射实现](https://android.googlesource.com/platform/frameworks/native/%2B/ffb977f389/services/inputflinger/reader/mapper/CursorInputMapper.cpp)
+
+对这台 Pad，可使用本次已验证的 A 键与相对鼠标位移。坐标手势依赖正确的 `POINT` 落点，应继续标为未通过验收。该结果只适用于本次平板、系统版本和 BLE 路径，车机仍需单独验证。

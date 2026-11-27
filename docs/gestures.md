@@ -6,7 +6,7 @@
 
 在已测 Mac 上，USB 绝对定位、单击、双击和长按均到达测试窗口。滑动和拖拽都将光标移到了指定终点，窗口收到普通移动事件和左键按下、释放，未收到应用层拖动事件。车机和 BLE 的手势行为需要分别确认。
 
-Android 平板的 BLE 实验通过了 A 键和相对鼠标移动验证，但未观察到 `POINT` 引起的跳转。 [Android 平板参考实测](cockpit-testing.md#android-平板参考实测)
+已测 Android 13 平板的内核收到了 BLE `POINT` 的绝对坐标，系统指针未随之移动。A 键和相对鼠标移动通过验证。 [Android 平板参考实测](cockpit-testing.md#android-平板参考实测)
 
 ## 选尺寸与定位
 

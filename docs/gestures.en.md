@@ -6,7 +6,7 @@ The API follows Axis Device Control names, pixel origin, and default durations. 
 
 On the tested Mac, the USB test window received absolute positioning, click, double-click, and long press. Swipe and drag moved the pointer to the intended endpoint and delivered button down and up. The window received ordinary pointer motion without application-level drag events. Validate head-unit and BLE behavior separately.
 
-An Android tablet accepted the A key and relative mouse movement over BLE. The observer did not see pointer jumps from `POINT`. [Android tablet reference test](cockpit-testing.en.md#android-tablet-reference-test)
+On the tested Android 13 tablet, the kernel received absolute coordinates from BLE `POINT`, and the system pointer did not move. A-key input and relative mouse movement passed. [Android tablet reference test](cockpit-testing.en.md#android-tablet-reference-test)
 
 ## Dimensions and positioning
 
