@@ -105,3 +105,9 @@ with HidBridge("/dev/cu.usbserial-example", timeout=5) as bridge:
 - [配置、配对和真机验收](docs/setup-and-testing.md)
 - [串口协议与 Python API](docs/protocol.md)
 - [Apache License 2.0](LICENSE)
+
+## 关于元麦数智
+
+元麦数智专注于工业自动化测试领域，致力于用 AI 技术革新测试方式，让测试工程师专注测试本身。 [元麦数智官网](https://www.yuanmai.net/)
+
+在微信中搜索公众号「元麦数智」。

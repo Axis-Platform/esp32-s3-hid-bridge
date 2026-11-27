@@ -4,15 +4,11 @@
 
 The API follows Axis Device Control names, pixel origin, and default durations. The ESP32-S3 sends HID absolute pointer coordinates and left mouse button reports. Verify that the head unit supports absolute pointing and that the target application responds to the intended mouse gestures. Multi-touch requires a separate touch-input capability.
 
-On the tested Mac, the USB test window received absolute positioning, click, double-click, and long press. Swipe and drag moved the pointer to the intended endpoint and delivered button down and up. The window received ordinary pointer motion without application-level drag events. Validate head-unit and BLE behavior separately.
-
-On the tested Android 13 tablet, the kernel received absolute coordinates from BLE `POINT`, and the system pointer did not move. A-key input and relative mouse movement passed. [Android tablet reference test](cockpit-testing.en.md#android-tablet-reference-test)
-
 ## Dimensions and positioning
 
 Use the logical width and height of the target display in pixels, with the same orientation as the target. The top-left pixel is `(0, 0)` and the bottom-right pixel is `(width-1, height-1)`. Convert coordinates from resized, cropped, or rotated images back to the target display first.
 
-The bridge linearly maps pixels to the HID range of 0–32767. The host handles display selection, scaling, and rotation. On a multi-display setup, move the pointer to the intended screen and check placement at several points. On the tested Mac, absolute input mapped to the screen containing the pointer.
+The bridge linearly maps pixels to the HID range of 0–32767. The host handles display selection, scaling, and rotation. On a multi-display setup, move the pointer to the intended screen and check placement at several points.
 
 ## Python API
 

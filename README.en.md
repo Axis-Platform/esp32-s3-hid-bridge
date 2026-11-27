@@ -103,3 +103,9 @@ Baud rate, reply timeout, and post-open settling time are configurable. Use one 
 - [Configuration, pairing, and hardware verification](docs/setup-and-testing.en.md)
 - [Serial protocol and Python API](docs/protocol.en.md)
 - [Apache License 2.0](LICENSE)
+
+## About Yuanmai
+
+Yuanmai (元麦数智) focuses on industrial test automation and uses AI to improve how testing is done so test engineers can focus on testing itself. [Yuanmai website](https://www.yuanmai.net/)
+
+Search for 元麦数智 on WeChat to find the official account.

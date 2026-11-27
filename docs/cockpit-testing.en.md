@@ -38,11 +38,3 @@ On a bench where ADB debugging is authorized, OS input-device and display-routin
 5. **Record results.** Record connection or pairing, relative mouse input, keyboard input, absolute positioning, each gesture, and screen or audio observation as pass, fail, or not tested. Include display, app, and transport. Add target-verified actions to the automated test.
 
 If the head unit cannot discover or pair the reference BLE mouse, check for the BLE HID host role. If it pairs without moving the pointer, check focus and display routing in a UI known to accept a mouse. If the pointer reaches its endpoint without the expected app response, record position and app response separately and use an input method the app supports. [Configuration and pairing](setup-and-testing.en.md) · [Coordinate mapping and gestures](gestures.en.md)
-
-## Android tablet reference test
-
-One Android 13 tablet passed BLE pairing, A-key input, and relative mouse movement. The firmware acknowledged the `POINT` reports, and the observer saw no pointer jumps.
-
-In a follow-up test, ADB observed the input while the ESP32 sent it over BLE. On the same mouse node, both relative movements produced kernel `EV_REL/REL_X/REL_Y` records and dispatched Android `MotionEvent` records. The two intervening `POINT` commands produced kernel `EV_ABS/ABS_X/ABS_Y` records with the commanded values. Neither produced a corresponding dispatched mouse movement. Android classified the device as an external mouse and used `Cursor Input Mapper`. This matches the relative-pointer mapping in AOSP. [AOSP cursor input mapper](https://android.googlesource.com/platform/frameworks/native/%2B/ffb977f389/services/inputflinger/reader/mapper/CursorInputMapper.cpp)
-
-The A key and relative mouse movement passed on this tablet. Coordinate gestures require correct `POINT` placement and remain unverified. The result applies to this tablet, OS version, and BLE transport. Verify the actual head unit separately.

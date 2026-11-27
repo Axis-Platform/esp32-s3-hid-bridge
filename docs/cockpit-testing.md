@@ -38,11 +38,3 @@ Android 输入框架支持标准 HID 键鼠。Android Automotive 兼容性要求
 5. **记录结果**。分别记录连接或配对、相对鼠标、键盘、绝对定位、各项手势、画面或声音观测。每项标记通过、失败或未测，注明显示屏、应用和传输模式。将目标侧确认过的动作纳入自动化用例。
 
 若车机无法发现或配对参考 BLE 鼠标，核对车机是否支持 BLE HID 主机。若已配对但没有指针，在已知支持鼠标的界面检查焦点和目标显示面。若指针到达终点但控件没有响应，分别记录位置与应用反馈，按目标应用实际支持的输入方式编排用例。 [配置与配对](setup-and-testing.md) · [坐标映射与手势](gestures.md)
-
-## Android 平板参考实测
-
-一台 Android 13 平板通过了 BLE 配对、A 键输入和相对鼠标移动。两次 `POINT` 坐标往返均收到固件发送成功应答，目视未看到指针跳转。
-
-随后用 ADB 观测，键鼠激励仍由 ESP32 经 BLE 发出。对同一鼠标输入节点，前后两次相对位移均产生内核 `EV_REL/REL_X/REL_Y` 和 Android 分发的 `MotionEvent`。夹在中间的两次 `POINT` 均产生 `EV_ABS/ABS_X/ABS_Y`，数值与指令一致，Android 分发记录中未出现对应鼠标移动。系统将该设备分类为外接鼠标并使用 `Cursor Input Mapper`。这一结果与 AOSP 的相对鼠标映射机制一致。 [AOSP 鼠标输入映射实现](https://android.googlesource.com/platform/frameworks/native/%2B/ffb977f389/services/inputflinger/reader/mapper/CursorInputMapper.cpp)
-
-对这台 Pad，可使用本次已验证的 A 键与相对鼠标位移。坐标手势依赖正确的 `POINT` 落点，应继续标为未通过验收。该结果只适用于本次平板、系统版本和 BLE 路径，车机仍需单独验证。
