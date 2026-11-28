@@ -65,7 +65,7 @@ If the same computer receives the input, focus a test window and place the point
 
 ## Bluetooth touchscreen mode
 
-Use `MODE BLE_TOUCH` for single-contact touchscreen gestures. Pair **ESP32 HID Touch** and wait for `SCREEN_STATUS` to return `OK SCREEN_READY`. Keyboard and system keys are available in this mode. Select `MODE BLE` to use a Bluetooth mouse. Forget the previous pairing on the target before switching between the two BLE profiles so it reads the correct HID descriptor. [Touchscreen setup and coordinate verification](docs/gestures.en.md#ble-touchscreen)
+Select `MODE BLE_TOUCH`, pair **ESP32 HID Touch**, and wait for `SCREEN_STATUS` to return `OK SCREEN_READY`. This mode supports single-finger gestures, keyboard input, and system keys. Firmware 0.5.0 adds two-finger zoom. Firmware 0.6.0 adds live press, move, and release. For Bluetooth mouse input, select `MODE BLE`. Forget the old pairing and pair again when switching BLE modes or upgrading to firmware with a changed HID report descriptor. [Touchscreen setup and coordinate verification](docs/gestures.en.md#ble-touchscreen)
 
 ## Use screen coordinates
 

@@ -109,13 +109,20 @@ ParseError screen(const char *verb, char *next, Command &command) {
       {"LONG_PRESS", Action::LongPress, 2, 1000},
       {"SWIPE", Action::Swipe, 4, 500},
       {"DRAG", Action::Drag, 4, 1000},
+      {"PINCH", Action::Pinch, 8, 500},
+      {"TOUCH_DOWN", Action::TouchDown, 2, 0},
+      {"TOUCH_MOVE", Action::TouchMove, 2, 0},
+      {"TOUCH_UP", Action::TouchUp, 2, 0},
   };
   for (const auto &gesture : gestures) {
     if (strcmp(verb, gesture.name) != 0) {
       continue;
     }
     command.action = gesture.action;
-    int *const fields[] = {&command.first, &command.second, &command.endX, &command.endY};
+    int *const fields[] = {
+        &command.first, &command.second, &command.endX, &command.endY,
+        &command.secondStartX, &command.secondStartY, &command.secondEndX, &command.secondEndY,
+    };
     for (int i = 0; i < gesture.coordinates; ++i) {
       long value;
       if (!number(strtok_r(nullptr, " ", &next), value)) {
@@ -133,6 +140,11 @@ ParseError screen(const char *verb, char *next, Command &command) {
     }
     const int minimum = gesture.action == Action::Drag ? kDragHoldMs + 1 : 1;
     if (gesture.defaultDurationMs && (durationMs < minimum || durationMs > kMaxDurationMs)) {
+      return ParseError::Range;
+    }
+    if (gesture.action == Action::Pinch &&
+        ((command.first == command.secondStartX && command.second == command.secondStartY) ||
+         (command.endX == command.secondEndX && command.endY == command.secondEndY))) {
       return ParseError::Range;
     }
     command.durationMs = durationMs;
@@ -165,7 +177,7 @@ ParseError parse(char *line, Command &command) {
     Action action;
   } simpleCommands[] = {
       {"PING", Action::Ping}, {"INFO", Action::Info}, {"STATUS", Action::Status}, {"RELEASE", Action::Release},
-      {"SCREEN_STATUS", Action::ScreenStatus}, {"ANDROID_STATUS", Action::AndroidStatus},
+      {"SCREEN_STATUS", Action::ScreenStatus}, {"TOUCH_STREAM", Action::TouchStream}, {"ANDROID_STATUS", Action::AndroidStatus},
   };
   for (const auto &simple : simpleCommands) {
     if (strcmp(verb, simple.verb) == 0) {

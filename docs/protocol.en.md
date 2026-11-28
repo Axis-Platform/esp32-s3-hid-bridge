@@ -27,6 +27,9 @@ Send `PING` first and expect `OK ESP32_HID_BRIDGE 1`. Responses are `OK <result>
 | `LONG_PRESS <x> <y> [duration_ms]` | Holds at one point. Default is 1000 ms |
 | `SWIPE <x1> <y1> <x2> <y2> [duration_ms]` | Presses and moves immediately. Default is 500 ms |
 | `DRAG <x1> <y1> <x2> <y2> [duration_ms]` | Holds at the start before moving. Default total is 1000 ms |
+| `PINCH <a1x> <a1y> <a2x> <a2y> <b1x> <b1y> <b2x> <b2y> [duration_ms]` | Moves contacts A and B from their respective start points to their endpoints in sync. Default 500 ms. BLE_TOUCH only |
+| `TOUCH_STREAM` | Probes live touch support. In BLE_TOUCH, returns `OK TOUCH_STREAM` |
+| `TOUCH_DOWN <x> <y>` / `TOUCH_MOVE <x> <y>` / `TOUCH_UP <x> <y>` | Starts, updates or releases one BLE touch contact |
 
 Movement and scroll accept −127 to 127 per axis in decimal or hexadecimal with a `0x` prefix. Key names include `A`–`Z`, `0`–`9`, `F1`–`F24`, `ENTER`, `ESC`, `BACKSPACE`, `TAB`, `SPACE`, `HOME`, `END`, `PAGEUP`, `PAGEDOWN`, `DELETE`, `UP`, `DOWN`, `LEFT`, and `RIGHT`. You can also send a keyboard-page HID Usage ID, from 4 to `0xA4`, such as `KEY 0x04`. A single digit represents that number key. The target keyboard layout determines the character a physical key produces.
 
@@ -48,7 +51,8 @@ Modifiers are integers from 0 to 255. Bits 0–7 are left Ctrl, Shift, Alt, and 
 
 A timed-out input may have already executed. The Python client closes the serial connection and raises `TimeoutError` without retrying the command. Check the target before reconnecting. If `ERR HID_SEND` follows a failed system key or coordinate gesture, reconnect the same target if needed and try `RELEASE` before switching transports.
 
-In `BLE_TOUCH`, `STATUS` checks the keyboard subscription and `SCREEN_STATUS` checks the touch report subscription. `POINT`, `MOVE`, `CLICK`, and `SCROLL` return `ERR MODE`; the five coordinate gestures send contact events. Forget the target's old BLE pairing before changing BLE profiles.
+In `BLE_TOUCH`, `STATUS` checks the keyboard subscription and `SCREEN_STATUS` checks the touch report subscription. `POINT`, `MOVE`, `CLICK`, and `SCROLL` return `ERR MODE`; coordinate gestures send contact events. Forget the target's old BLE pairing before changing BLE profiles.
+Firmware 0.6.0 introduces the live touch commands. Send updates while holding the contact. A `TOUCH_MOVE` at the current point renews the 1.5-second lease without emitting a redundant HID movement. On expiry the firmware attempts release and retries failed reports. Use `TOUCH_UP` or `RELEASE` during normal shutdown. The Python client exposes `screen.supports_touch_stream()` and `screen.touch(phase, x, y)`.
 
 ## Python API
 

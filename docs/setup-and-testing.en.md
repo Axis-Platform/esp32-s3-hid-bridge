@@ -77,3 +77,9 @@ Remove-Item Env:HID_BRIDGE_PORT
 7. If the test uses Android navigation or volume controls, check `ANDROID_STATUS` and verify the UI or audio response to each required [system key](android-keys.en.md) on each transport.
 
 A serial acknowledgement, the pairing state, and events observed in the target application are separate evidence. Repeat the tests on the actual head unit or bench.
+
+## Troubleshoot serial and HID connections
+
+- If the serial device is listed but `PING` times out, check that the UART cable can carry data. Try a direct USB connection and reconnect in the client. If the operating system reports USB transfer errors, test the cable or port before changing the BLE pairing.
+- If `PING` succeeds but `SCREEN_STATUS` returns `OK SCREEN_WAITING`, check the selected mode and the target's HID connection. Wait for the target to connect before sending gestures.
+- If a command times out, check the target before repeating it. The action may have reached the target before the reply was lost.

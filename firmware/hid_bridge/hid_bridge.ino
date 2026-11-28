@@ -23,6 +23,7 @@ USBHIDMouse usbMouse;
 
 constexpr uint8_t absoluteReportId = 3;
 constexpr uint8_t touchReportId = 5;
+constexpr uint8_t touchFeatureId = 6;
 
 // 绝对坐标报告只描述位置。所有鼠标按键都由同一份相对鼠标报告管理。
 #define BRIDGE_ABSOLUTE_REPORT                                           \
@@ -62,6 +63,27 @@ constexpr uint8_t reportMap[] = {
 };
 #undef BRIDGE_ABSOLUTE_REPORT
 
+#define BRIDGE_TOUCH_CONTACT \
+      HID_USAGE_PAGE(HID_USAGE_PAGE_DIGITIZER), \
+      HID_USAGE(HID_USAGE_DIGITIZER_FINGER), \
+      HID_COLLECTION(HID_COLLECTION_LOGICAL), \
+        HID_USAGE(HID_USAGE_DIGITIZER_TIP_SWITCH), \
+        HID_LOGICAL_MIN(0), HID_LOGICAL_MAX(1), \
+        HID_REPORT_SIZE(1), HID_REPORT_COUNT(1), \
+        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE), \
+        HID_REPORT_SIZE(7), HID_REPORT_COUNT(1), \
+        HID_INPUT(HID_CONSTANT), \
+        HID_USAGE(HID_USAGE_DIGITIZER_CONTACT_IDENTIFIER), \
+        HID_LOGICAL_MIN(0), HID_LOGICAL_MAX(127), \
+        HID_REPORT_SIZE(8), HID_REPORT_COUNT(1), \
+        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE), \
+        HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP), \
+        HID_USAGE(HID_USAGE_DESKTOP_X), HID_USAGE(HID_USAGE_DESKTOP_Y), \
+        HID_LOGICAL_MIN(0), HID_LOGICAL_MAX_N(bridge::kMaxCoordinate, 2), \
+        HID_REPORT_SIZE(16), HID_REPORT_COUNT(2), \
+        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE), \
+      HID_COLLECTION_END,
+
 constexpr uint8_t touchReportMap[] = {
     TUD_HID_REPORT_DESC_KEYBOARD(HID_REPORT_ID(HID_REPORT_ID_KEYBOARD)),
     TUD_HID_REPORT_DESC_CONSUMER(HID_REPORT_ID(HID_REPORT_ID_CONSUMER_CONTROL)),
@@ -69,31 +91,21 @@ constexpr uint8_t touchReportMap[] = {
     HID_USAGE(HID_USAGE_DIGITIZER_TOUCH_SCREEN),
     HID_COLLECTION(HID_COLLECTION_APPLICATION),
       HID_REPORT_ID(touchReportId)
-      HID_USAGE(HID_USAGE_DIGITIZER_FINGER),
-      HID_COLLECTION(HID_COLLECTION_LOGICAL),
-        HID_USAGE(HID_USAGE_DIGITIZER_TIP_SWITCH),
-        HID_LOGICAL_MIN(0), HID_LOGICAL_MAX(1),
-        HID_REPORT_SIZE(1), HID_REPORT_COUNT(1),
-        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE),
-        HID_REPORT_SIZE(7), HID_REPORT_COUNT(1),
-        HID_INPUT(HID_CONSTANT),
-        HID_USAGE(HID_USAGE_DIGITIZER_CONTACT_IDENTIFIER),
-        HID_LOGICAL_MIN(0), HID_LOGICAL_MAX(127),
-        HID_REPORT_SIZE(8), HID_REPORT_COUNT(1),
-        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE),
-        HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP),
-        HID_USAGE(HID_USAGE_DESKTOP_X), HID_USAGE(HID_USAGE_DESKTOP_Y),
-        HID_LOGICAL_MIN(0), HID_LOGICAL_MAX_N(bridge::kMaxCoordinate, 2),
-        HID_REPORT_SIZE(16), HID_REPORT_COUNT(2),
-        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE),
-      HID_COLLECTION_END,
+      BRIDGE_TOUCH_CONTACT
+      BRIDGE_TOUCH_CONTACT
       HID_USAGE_PAGE(HID_USAGE_PAGE_DIGITIZER),
       HID_USAGE(HID_USAGE_DIGITIZER_CONTACT_COUNT),
-      HID_LOGICAL_MIN(0), HID_LOGICAL_MAX(1),
+      HID_LOGICAL_MIN(0), HID_LOGICAL_MAX(bridge::kMaxTouchContacts),
       HID_REPORT_SIZE(8), HID_REPORT_COUNT(1),
       HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE),
+      HID_REPORT_ID(touchFeatureId)
+      HID_USAGE(0x55),  // Contact Count Maximum
+      HID_REPORT_SIZE(8), HID_REPORT_COUNT(1),
+      0xb1, 0x02,  // Feature(Data, Variable, Absolute)
     HID_COLLECTION_END,
 };
+
+#undef BRIDGE_TOUCH_CONTACT
 
 enum class Mode { Usb, Ble, BleTouch };
 Mode mode = Mode::Usb;
@@ -149,6 +161,8 @@ bool selectBle(Mode requested) {
   hid.hidInfo(0, 0x01);
   if (touch) {
     hid.reportMap(touchReportMap, sizeof(touchReportMap));
+    auto contacts = hid.featureReport(touchFeatureId);
+    contacts.setValue(&bridge::kMaxTouchContacts, 1);
   } else {
     hid.reportMap(reportMap, sizeof(reportMap));
   }
@@ -224,7 +238,7 @@ int touchY = 0;
 bool touchPressed = false;
 
 bool touchReport(bool pressed) {
-  const auto value = bridge::singleTouchReport(touchX, touchY, pressed);
+  const auto value = bridge::touchReport(touchX, touchY, pressed);
   return report(touchReportId, value.data(), value.size());
 }
 
@@ -249,6 +263,20 @@ bool screenButton(bool pressed) {
 bridge::ScreenGestures screen(
     absolutePosition, screenButton, [](unsigned durationMs) { delay(durationMs); },
     []() -> uint32_t { return millis(); }, bridge::config::tapMilliseconds
+);
+
+bridge::StreamTouch streamTouch(
+    [](int x, int y, bool pressed) {
+      const auto value = bridge::touchReport(x, y, pressed);
+      return report(touchReportId, value.data(), value.size());
+    }, []() -> uint32_t { return millis(); }
+);
+
+bridge::PinchGesture pinch(
+    [](int x1, int y1, int x2, int y2, bool pressed) {
+      const auto value = bridge::touchReport(x1, y1, pressed, x2, y2, true);
+      return report(touchReportId, value.data(), value.size());
+    }, [](unsigned durationMs) { delay(durationMs); }, []() -> uint32_t { return millis(); }
 );
 
 bool screenReady() {
@@ -321,7 +349,7 @@ const char *selectMode(Mode requested) {
   if (requested == mode) {
     return modeReply();
   }
-  if (!screen.release() || !releaseAndroid()) {
+  if (!streamTouch.release() || !screen.release() || !pinch.release() || !releaseAndroid()) {
     return "ERR HID_SEND";
   }
   if (mode != Mode::Usb) {
@@ -339,6 +367,14 @@ const char *run(const bridge::Command &command) {
       return modeReply();
     case Action::Status:
       return ready() ? "OK HID_READY" : "OK HID_WAITING";
+    case Action::TouchStream:
+      return touchMode() ? "OK TOUCH_STREAM" : "ERR MODE";
+    case Action::TouchDown:
+    case Action::TouchMove:
+    case Action::TouchUp:
+      return touchMode() ? sent(
+          screenReady() && screen.release() && pinch.release() && streamTouch.execute(command)
+      ) : "ERR MODE";
     case Action::ScreenStatus:
       return screenReady() ? "OK SCREEN_READY" : "OK SCREEN_WAITING";
     case Action::AndroidStatus:
@@ -358,7 +394,9 @@ const char *run(const bridge::Command &command) {
     case Action::LongPress:
     case Action::Swipe:
     case Action::Drag:
-      return sent((!touchMode() || screenReady()) && screen.execute(command));
+      return sent((!touchMode() || (screenReady() && streamTouch.release() && pinch.release())) && screen.execute(command));
+    case Action::Pinch:
+      return touchMode() ? sent(screenReady() && streamTouch.release() && screen.release() && pinch.execute(command)) : "ERR MODE";
     case Action::Move:
       return touchMode() ? "ERR MODE" : sent(screen.release() && mouseReport(command.first, command.second));
     case Action::Scroll:
@@ -381,8 +419,10 @@ const char *run(const bridge::Command &command) {
       const bool keyReleased = releaseReport(true);
       const bool mouseReleased = touchMode() || releaseReport(false);
       const bool screenReleased = screen.release();
+      const bool pinchReleased = pinch.release();
+      const bool streamReleased = streamTouch.release();
       const bool androidReleased = releaseAndroid();
-      return sent(keyReleased && mouseReleased && screenReleased && androidReleased);
+      return sent(keyReleased && mouseReleased && screenReleased && pinchReleased && streamReleased && androidReleased);
     }
   }
   return "ERR COMMAND";
@@ -402,7 +442,9 @@ void setup() {
 }
 
 void loop() {
+  streamTouch.expire();
   while (Serial0.available()) {
+    streamTouch.expire();
     const auto result = input.push(Serial0.read());
     if (result == bridge::LineReader::Result::Pending) {
       continue;

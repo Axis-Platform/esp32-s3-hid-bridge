@@ -34,10 +34,12 @@ static LineReader::Result feed(LineReader &reader, const std::string &bytes) {
 }
 
 int main() {
-  const std::array<uint8_t, 7> pressed{1, 1, 0x34, 0x12, 0xff, 0x7f, 1};
-  const std::array<uint8_t, 7> released{0, 1, 0x34, 0x12, 0xff, 0x7f, 1};
-  assert(bridge::singleTouchReport(0x1234, 32767, true) == pressed);
-  assert(bridge::singleTouchReport(0x1234, 32767, false) == released);
+  const std::array<uint8_t, 13> pressed{1, 1, 0x34, 0x12, 0xff, 0x7f, 0, 0, 0, 0, 0, 0, 1};
+  const std::array<uint8_t, 13> both{1, 1, 0x34, 0x12, 0xff, 0x7f, 1, 2, 2, 0, 3, 0, 2};
+  const std::array<uint8_t, 13> released{0, 1, 0x34, 0x12, 0xff, 0x7f, 0, 2, 2, 0, 3, 0, 2};
+  assert(bridge::touchReport(0x1234, 32767, true) == pressed);
+  assert(bridge::touchReport(0x1234, 32767, true, 2, 3, true) == both);
+  assert(bridge::touchReport(0x1234, 32767, false, 2, 3, true) == released);
   check("PING", Action::Ping);
   check("INFO", Action::Info);
   check("STATUS", Action::Status);
@@ -59,6 +61,12 @@ int main() {
   check("CLICK MIDDLE", Action::Click, 4);
   check("RELEASE", Action::Release);
   check("SCREEN_STATUS", Action::ScreenStatus);
+  check("TOUCH_STREAM", Action::TouchStream);
+  check("TOUCH_DOWN 10 20", Action::TouchDown, 10, 20);
+  check("TOUCH_MOVE 20 30", Action::TouchMove, 20, 30);
+  check("TOUCH_UP 30 40", Action::TouchUp, 30, 40);
+  reject("TOUCH_MOVE 32768 1", ParseError::Range);
+  reject("TOUCH_UP 1 2 3", ParseError::Argument);
   check("ANDROID_STATUS", Action::AndroidStatus);
   check("ANDROID HOME", Action::AndroidKey, 0x0223);
   check("ANDROID BACK", Action::AndroidKey, 0x0224);
@@ -82,6 +90,15 @@ int main() {
   assert(parsed.action == Action::Drag && parsed.endY == 40 && parsed.durationMs == 501);
   char hold[] = "LONG_PRESS 100 200";
   assert(bridge::parse(hold, parsed) == ParseError::None && parsed.durationMs == 1000);
+
+  char pinch[] = "PINCH 100 200 50 200 300 200 350 200 600";
+  assert(bridge::parse(pinch, parsed) == ParseError::None);
+  assert(parsed.action == Action::Pinch && parsed.first == 100 && parsed.endX == 50);
+  assert(parsed.secondStartX == 300 && parsed.secondEndX == 350 && parsed.durationMs == 600);
+  reject("PINCH 0 0 1 1 0 0 2 2", ParseError::Range);
+  reject("PINCH 0 0 1 1 2 2 1 1", ParseError::Range);
+  reject("PINCH 0 0 1 1 2 2 3", ParseError::Argument);
+  reject("PINCH 0 0 1 1 2 2 3 3 0", ParseError::Range);
 
   reject("", ParseError::Command);
   reject("UNKNOWN", ParseError::Command);

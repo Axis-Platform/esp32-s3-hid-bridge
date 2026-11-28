@@ -2,7 +2,7 @@
 
 [简体中文](gestures.md) · English
 
-The API follows Axis Device Control names, pixel origin, and default durations. Mouse modes send absolute position and left mouse button reports. [BLE touchscreen](#ble-touchscreen) sends a single touch contact. Verify that the head unit supports absolute pointing and that the target application responds to the intended mouse gestures. Multi-touch requires a separate touch-input capability.
+The API follows Axis Device Control names, pixel origin, and default durations. Mouse modes send absolute position and left mouse button reports. [BLE touchscreen](#ble-touchscreen) sends a single touch contact. Verify that the head unit supports absolute pointing and that the target application responds to the intended mouse gestures. Firmware 0.5.0 adds two-finger zoom over BLE.
 
 ## Dimensions and positioning
 
@@ -65,3 +65,9 @@ For mouse mode, first establish the [ordinary-peripheral baseline](cockpit-testi
 `MODE BLE_TOUCH` sends a single touch contact for `TAP`, `DOUBLE_TAP`, `LONG_PRESS`, `SWIPE`, and `DRAG`. After forgetting the previous BLE pairing, pair **ESP32 HID Touch**. `SCREEN_STATUS` reports touch availability. Use visible test targets to verify contact positions across the display. `POINT` has no hover equivalent in this mode.
 
 Some hosts rotate external touch coordinates to match the display. Configure the caller's inverse rotation before sending coordinates, and verify it again after changing the display orientation. The standalone CLI and Python screen API scale the supplied pixel axes directly.
+
+
+Firmware 0.5.0 adds `screen.pinch(ax, ay, ax_end, ay_end, bx, by, bx_end, by_end, duration_ms=500)`
+in `BLE_TOUCH`. Pass the start and end positions of finger A, then those of finger B,
+in the configured screen pixel space. Move the points apart to zoom in and closer
+together to zoom out. Re-pair after upgrading and verify zoom in the target application.

@@ -10,7 +10,7 @@ constexpr int kMaxCoordinate = 32767;
 constexpr int kMaxDurationMs = 5000;
 constexpr int kDragHoldMs = 500;
 
-enum class Action { Ping, Info, Status, Usb, Ble, BleTouch, Key, Move, Scroll, Click, Release, ScreenStatus, Point, Tap, DoubleTap, LongPress, Swipe, Drag, AndroidStatus, AndroidKey };
+enum class Action { Ping, Info, Status, Usb, Ble, BleTouch, Key, Move, Scroll, Click, Release, ScreenStatus, Point, Tap, DoubleTap, LongPress, Swipe, Drag, Pinch, TouchStream, TouchDown, TouchMove, TouchUp, AndroidStatus, AndroidKey };
 enum class ParseError { None, Command, Argument, Range };
 
 struct Command {
@@ -20,6 +20,10 @@ struct Command {
   int endX = 0;
   int endY = 0;
   int durationMs = 0;
+  int secondStartX = 0;
+  int secondStartY = 0;
+  int secondEndX = 0;
+  int secondEndY = 0;
 };
 
 ParseError parse(char *line, Command &command);

@@ -63,7 +63,73 @@ void check(size_t index, int x, int y, bool pressed, unsigned at) {
   assert(sent.x == x && sent.y == y && sent.pressed == pressed && sent.at == at);
 }
 
+struct PinchFrame {
+  int x1, y1, x2, y2;
+  bool pressed;
+  unsigned at;
+};
+
+std::vector<PinchFrame> pinchFrames;
+
+bool recordPinch(int x1, int y1, int x2, int y2, bool pressed) {
+  pinchFrames.push_back({x1, y1, x2, y2, pressed, elapsed});
+  return failOn.count(pinchFrames.size()) == 0;
+}
+
+void testPinch() {
+  reset();
+  bridge::PinchGesture pinch(recordPinch, wait, now);
+  const bridge::Command command{bridge::Action::Pinch, 10, 20, 0, 20, 32, 30, 20, 40, 20};
+  assert(pinch.execute(command));
+  assert(pinchFrames.size() == 4);
+  assert(pinchFrames[0].x1 == 10 && pinchFrames[0].x2 == 30 && pinchFrames[0].pressed);
+  assert(pinchFrames[1].x1 == 5 && pinchFrames[1].x2 == 35 && pinchFrames[1].at == 16);
+  assert(pinchFrames[2].x1 == 0 && pinchFrames[2].x2 == 40 && pinchFrames[2].pressed);
+  assert(pinchFrames[3].at == 32 && !pinchFrames[3].pressed);
+
+  pinchFrames.clear();
+  failOn = {2, 3, 4, 5};
+  assert(!pinch.execute(command));
+  assert(pinchFrames.size() == 5 && !pinchFrames.back().pressed);
+  assert(pinch.release());
+  assert(pinchFrames.size() == 6 && !pinchFrames.back().pressed);
+}
+
+void testStreamTouch() {
+  reset();
+  using bridge::Action;
+  bridge::StreamTouch stream([](int x, int y, bool pressed) {
+    return record(x, y, pressed, true);
+  }, now);
+  assert(!stream.execute({Action::TouchMove, 1, 2}));
+  assert(stream.execute({Action::TouchDown, 1, 2}));
+  elapsed = 100;
+  assert(stream.execute({Action::TouchMove, 3, 4}));
+  elapsed = 1200;
+  assert(stream.execute({Action::TouchMove, 3, 4}));
+  assert(reports.size() == 2);
+  elapsed = 2699;
+  stream.expire();
+  assert(reports.size() == 2);
+  elapsed = 2700;
+  failOn = {3};
+  stream.expire();
+  check(2, 3, 4, false, 2700);
+  elapsed = 2750;
+  stream.expire();
+  check(3, 3, 4, false, 2750);
+  assert(stream.execute({Action::TouchUp, 3, 4}));
+  assert(reports.size() == 4);
+  assert(stream.execute({Action::TouchDown, 5, 6}));
+  assert(stream.execute({Action::TouchUp, 7, 8}));
+  check(5, 7, 8, true, 2750);
+  check(6, 7, 8, false, 2750);
+}
+
 int main() {
+  testStreamTouch();
+  testPinch();
+  reset();
   using bridge::Action;
   bridge::ScreenGestures pointer(position, button, wait, now, 30);
 

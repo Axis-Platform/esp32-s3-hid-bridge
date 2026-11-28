@@ -6,6 +6,7 @@ from enum import Enum
 from math import isfinite
 from threading import Lock
 from time import monotonic, perf_counter, sleep
+from typing import Literal
 
 from serial import Serial, SerialException
 
@@ -185,6 +186,21 @@ class ScreenControl:
             raise BridgeError(f"未知坐标通道状态 {reply!r}")
         return reply == "OK SCREEN_READY"
 
+    def supports_touch_stream(self) -> bool:
+        """探测流式触控，允许继续使用旧版桥接固件。"""
+        try:
+            return self._bridge.send("TOUCH_STREAM") == "OK TOUCH_STREAM"
+        except BridgeError as exc:
+            if str(exc) in ("ERR COMMAND", "ERR ARGUMENT", "ERR MODE"):
+                return False
+            raise
+
+    def touch(self, phase: Literal["down", "move", "up"], x: int, y: int) -> None:
+        """发送单触点阶段。静止时可用当前位置的 move 续期。"""
+        if phase not in ("down", "move", "up"):
+            raise ValueError("触点阶段必须为 down、move 或 up")
+        self._run("TOUCH_" + phase.upper(), ((x, y),))
+
     def point(self, x: int, y: int) -> None:
         """只移动指针，可用于检查目标是否正确解释坐标。"""
         self._run("POINT", ((x, y),))
@@ -206,10 +222,39 @@ class ScreenControl:
     def drag(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 1000) -> None:
         self._run("DRAG", ((x1, y1), (x2, y2)), duration_ms)
 
+    def pinch(
+        self,
+        first_start_x: int,
+        first_start_y: int,
+        first_end_x: int,
+        first_end_y: int,
+        second_start_x: int,
+        second_start_y: int,
+        second_end_x: int,
+        second_end_y: int,
+        duration_ms: int = 500,
+    ) -> None:
+        """同步移动两枚触点。起点和终点分别需要两个不同的坐标。"""
+        if (first_start_x, first_start_y) == (second_start_x, second_start_y) or (
+            first_end_x,
+            first_end_y,
+        ) == (second_end_x, second_end_y):
+            raise ValueError("双指缩放的同帧触点不能重合")
+        self._run(
+            "PINCH",
+            (
+                (first_start_x, first_start_y),
+                (first_end_x, first_end_y),
+                (second_start_x, second_start_y),
+                (second_end_x, second_end_y),
+            ),
+            duration_ms,
+        )
+
     def _run(
         self, verb: str, points: tuple[tuple[int, int], ...], duration_ms: int | None = None
     ) -> None:
-        if verb in ("LONG_PRESS", "SWIPE", "DRAG"):
+        if verb in ("LONG_PRESS", "SWIPE", "DRAG", "PINCH"):
             minimum = DRAG_HOLD_MS + 1 if verb == "DRAG" else 1
             if not _integer(duration_ms) or not minimum <= duration_ms <= MAX_DURATION_MS:
                 raise ValueError(f"时长必须为 {minimum} 到 {MAX_DURATION_MS} ms 的整数")
@@ -243,13 +288,18 @@ def _send_cli(bridge: HidBridge, screen: ScreenControl | None, command: str) -> 
             "LONG_PRESS": screen.long_press,
             "SWIPE": screen.swipe,
             "DRAG": screen.drag,
+            "PINCH": screen.pinch,
         }.get(verb)
-        if gesture is not None:
+        phase = {"TOUCH_DOWN": "down", "TOUCH_MOVE": "move", "TOUCH_UP": "up"}.get(verb)
+        if gesture is not None or phase is not None:
             try:
                 if not command.isascii() or not command.isprintable():
                     raise ValueError("坐标指令必须使用可打印 ASCII 字符")
                 parameters = [int(value, 10) for value in args]
-                gesture(*parameters)
+                if phase is not None:
+                    screen.touch(phase, *parameters)
+                elif gesture is not None:
+                    gesture(*parameters)
             except TypeError as exc:
                 raise ValueError(f"{verb} 参数数量不正确，见 docs/protocol.md") from exc
             return "OK HID_SENT"

@@ -34,6 +34,7 @@ def test_modes_validation_and_recovery():
                 ("TAP 32768 0", "ERR RANGE"),
                 ("SWIPE 1 2 3", "ERR ARGUMENT"),
                 ("DRAG 1 2 3 4 500", "ERR RANGE"),
+                ("PINCH 0 0 1 1 0 0 2 2", "ERR RANGE"),
                 ("ANDROID HOME EXTRA", "ERR ARGUMENT"),
                 ("ANDROID 0x0223", "ERR ARGUMENT"),
                 ("UNKNOWN", "ERR COMMAND"),

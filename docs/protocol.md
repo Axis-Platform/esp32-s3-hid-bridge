@@ -27,6 +27,9 @@
 | `LONG_PRESS <x> <y> [duration_ms]` | 长按，默认 1000 ms |
 | `SWIPE <x1> <y1> <x2> <y2> [duration_ms]` | 按住后直接滑动，默认 500 ms |
 | `DRAG <x1> <y1> <x2> <y2> [duration_ms]` | 起点先按住再移动，默认总时长 1000 ms |
+| `PINCH <a1x> <a1y> <a2x> <a2y> <b1x> <b1y> <b2x> <b2y> [duration_ms]` | 将触点 A、B 从各自起点同步移动到终点。默认 500 毫秒，仅 BLE_TOUCH |
+| `TOUCH_STREAM` | 探测实时触控支持。BLE_TOUCH 下返回 `OK TOUCH_STREAM` |
+| `TOUCH_DOWN <x> <y>` / `TOUCH_MOVE <x> <y>` / `TOUCH_UP <x> <y>` | 按下、移动或释放同一个 BLE 触点 |
 
 位移及滚动每轴范围为 −127 至 127，可用十进制或带 `0x` 前缀的十六进制。键名包括 `A`–`Z`、`0`–`9`、`F1`–`F24`、`ENTER`、`ESC`、`BACKSPACE`、`TAB`、`SPACE`、`HOME`、`END`、`PAGEUP`、`PAGEDOWN`、`DELETE`、`UP`、`DOWN`、`LEFT`、`RIGHT`。也可用键盘页 HID Usage ID，范围为 4 至 `0xA4`，例如 `KEY 0x04`。单字符数字按数字键处理。键名描述物理键，输入字符取决于目标的键盘布局。
 
@@ -48,7 +51,8 @@
 
 超时时，输入可能已经执行。Python 客户端关闭串口并抛出 `TimeoutError`，不会自动重发。重连前先核对目标状态。若系统键或坐标手势返回 `ERR HID_SEND`，必要时重连原目标并尝试 `RELEASE`，再切换传输模式。
 
-`BLE_TOUCH` 下，`STATUS` 检查键盘订阅，`SCREEN_STATUS` 检查触屏报告订阅。此模式的五种坐标手势发送触点事件，`POINT`、`MOVE`、`CLICK`、`SCROLL` 返回 `ERR MODE`。切换 BLE 模式前，在目标端忘记旧配对。
+`BLE_TOUCH` 下，`STATUS` 检查键盘订阅，`SCREEN_STATUS` 检查触屏报告订阅。此模式的坐标手势发送触点事件，`POINT`、`MOVE`、`CLICK`、`SCROLL` 返回 `ERR MODE`。切换 BLE 模式前，在目标端忘记旧配对。
+固件 0.6.0 加入实时触控命令。按住期间持续更新触点。用当前位置发送 `TOUCH_MOVE` 可延长 1.5 秒的触点有效期，且不会额外发送 HID 位移。超时后固件尝试释放并重试失败的报告。正常结束使用 `TOUCH_UP` 或 `RELEASE`。Python 客户端提供 `screen.supports_touch_stream()` 与 `screen.touch(phase, x, y)`。
 
 ## Python API
 

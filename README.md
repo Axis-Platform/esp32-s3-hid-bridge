@@ -67,7 +67,7 @@ MODE USB
 
 ## 蓝牙触屏模式
 
-使用 `MODE BLE_TOUCH` 发送单点触屏手势。配对 **ESP32 HID Touch** 后，等待 `SCREEN_STATUS` 返回 `OK SCREEN_READY`。触屏模式支持键盘和系统键。使用蓝牙鼠标时选择 `MODE BLE`。切换两种 BLE 模式前，在目标端忘记旧配对，让目标重新读取 HID 描述符。 [触屏配置与坐标验收](docs/gestures.md#ble-触屏)
+选择 `MODE BLE_TOUCH` 后配对 **ESP32 HID Touch**，等待 `SCREEN_STATUS` 返回 `OK SCREEN_READY`。此模式支持单指触屏手势、键盘和系统键。固件 0.5.0 起支持双指缩放，0.6.0 起支持实时按下、移动和抬起。使用蓝牙鼠标时选择 `MODE BLE`。切换 BLE 模式或升级到 HID 报告结构有变化的固件后，请在目标端忘记旧设备并重新配对。[触屏配置与坐标验收](docs/gestures.md#ble-触屏)
 
 ## 按屏幕坐标操作
 

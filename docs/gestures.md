@@ -2,7 +2,7 @@
 
 简体中文 · [English](gestures.en.md)
 
-坐标调用沿用 Axis Device Control 的名称、像素原点和默认时长。鼠标模式发送 HID 绝对位置与左键报告。[BLE 触屏](#ble-触屏) 发送单个触点。相应的车机界面需支持绝对指针，并能以鼠标输入触发所需动作。多指手势需要独立的触控能力。
+坐标调用沿用 Axis Device Control 的名称、像素原点和默认时长。鼠标模式发送 HID 绝对位置与左键报告。[BLE 触屏](#ble-触屏) 发送单个触点。相应的车机界面需支持绝对指针，并能以鼠标输入触发所需动作。固件 0.5.0 起支持 BLE 双指缩放。
 
 ## 选尺寸与定位
 
@@ -62,6 +62,11 @@ with HidBridge("/dev/cu.usbserial-example") as bridge:
 
 ## BLE 触屏
 
-`MODE BLE_TOUCH` 用单个触点实现 `TAP`、`DOUBLE_TAP`、`LONG_PRESS`、`SWIPE` 和 `DRAG`。忘记旧 BLE 配对后，配对 **ESP32 HID Touch**。用 `SCREEN_STATUS` 查询触屏报告是否就绪，并在测试页通过可见控件确认不同位置的落点。触屏模式的单点报告没有悬停动作，不能使用 `POINT`。
+`MODE BLE_TOUCH` 用单个触点实现 `TAP`、`DOUBLE_TAP`、`LONG_PRESS`、`SWIPE` 和 `DRAG`。忘记旧 BLE 配对后，配对 **ESP32 HID Touch**。用 `SCREEN_STATUS` 查询触屏报告是否就绪，并在测试页通过可见控件确认不同位置的落点。触屏模式不提供悬停，不能使用 `POINT`。
 
 部分主机会随显示方向旋转外置触屏坐标。此时由调用方对输入坐标做逆向旋转，并在改变屏幕方向后重新验证。独立 CLI 与 Python 屏幕接口直接按传入的两轴像素值缩放。
+
+
+0.5.0 起，`BLE_TOUCH` 支持 `screen.pinch(ax, ay, ax_end, ay_end, bx, by, bx_end, by_end, duration_ms=500)`。
+按顺序传入触点 A 的起点和终点，再传入触点 B 的起点和终点，使用已配置屏幕的像素坐标。
+增大两指距离可放大，缩短距离可缩小。升级后重新配对，并在目标应用中验证手势。
