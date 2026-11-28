@@ -1,4 +1,5 @@
 #include "../firmware/hid_bridge/protocol.h"
+#include "../firmware/hid_bridge/touch_report.h"
 
 #include <assert.h>
 #include <string.h>
@@ -33,11 +34,16 @@ static LineReader::Result feed(LineReader &reader, const std::string &bytes) {
 }
 
 int main() {
+  const std::array<uint8_t, 7> pressed{1, 1, 0x34, 0x12, 0xff, 0x7f, 1};
+  const std::array<uint8_t, 7> released{0, 1, 0x34, 0x12, 0xff, 0x7f, 1};
+  assert(bridge::singleTouchReport(0x1234, 32767, true) == pressed);
+  assert(bridge::singleTouchReport(0x1234, 32767, false) == released);
   check("PING", Action::Ping);
   check("INFO", Action::Info);
   check("STATUS", Action::Status);
   check("MODE USB", Action::Usb);
   check("MODE BLE", Action::Ble);
+  check("MODE BLE_TOUCH", Action::BleTouch);
   check("KEY A", Action::Key, 4);
   check("KEY 4", Action::Key, 33);
   check("KEY 0x04 0x02", Action::Key, 4, 2);
@@ -86,6 +92,7 @@ int main() {
   reject("KEY 0xE0", ParseError::Argument);
   reject("KEY A 999999999999999999999999", ParseError::Argument);
   reject("MODE BLE USB", ParseError::Argument);
+  reject("MODE BLE_TOUCH USB", ParseError::Argument);
   reject("STATUS NOW", ParseError::Argument);
   reject("CLICK RIGHT 2", ParseError::Argument);
   reject("MOVE 1 2 3", ParseError::Argument);

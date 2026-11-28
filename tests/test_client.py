@@ -143,3 +143,10 @@ def test_actual_serial_transport():
         thread.join(timeout=2.5)
         os.close(master)
         os.close(slave)
+
+
+def test_ble_touch_mode(mock_port):
+    mock_port.read_until.side_effect = [IDENTITY.encode() + b"\n", b"OK MODE BLE_TOUCH\n"]
+    with HidBridge("test", settle=0) as bridge:
+        bridge.set_mode("ble_touch")
+    assert mock_port.write.call_args_list[-1] == call(b"MODE BLE_TOUCH\n")

@@ -179,9 +179,17 @@ ParseError parse(char *line, Command &command) {
     return command.first && !second ? ParseError::None : ParseError::Argument;
   }
   if (strcmp(verb, "MODE") == 0) {
-    if (first && !second && (strcmp(first, "USB") == 0 || strcmp(first, "BLE") == 0)) {
-      command.action = strcmp(first, "USB") == 0 ? Action::Usb : Action::Ble;
-      return ParseError::None;
+    static constexpr struct {
+      const char *name;
+      Action action;
+    } modes[] = {{"USB", Action::Usb}, {"BLE", Action::Ble}, {"BLE_TOUCH", Action::BleTouch}};
+    if (first && !second) {
+      for (const auto &mode : modes) {
+        if (strcmp(first, mode.name) == 0) {
+          command.action = mode.action;
+          return ParseError::None;
+        }
+      }
     }
     return ParseError::Argument;
   }

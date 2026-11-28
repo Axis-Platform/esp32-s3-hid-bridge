@@ -9,6 +9,7 @@ inline constexpr int uartTx = -1;
 
 inline constexpr char usbName[] = "ESP32-S3 HID Bridge";
 inline constexpr char bleName[] = "ESP32 HID Bridge";
+inline constexpr char bleTouchName[] = "ESP32 HID Touch";
 inline constexpr bool bootInBleMode = false;
 inline constexpr unsigned tapMilliseconds = 30;
 

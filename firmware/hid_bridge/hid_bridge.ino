@@ -9,6 +9,7 @@
 #include "bridge_config.h"
 #include "protocol.h"
 #include "screen_gestures.h"
+#include "touch_report.h"
 
 #if ARDUINO_USB_MODE != 0 || ARDUINO_USB_CDC_ON_BOOT
 #error "Select USB-OTG (TinyUSB) and disable USB CDC On Boot"
@@ -21,6 +22,7 @@ USBHIDKeyboard usbKeyboard;
 USBHIDMouse usbMouse;
 
 constexpr uint8_t absoluteReportId = 3;
+constexpr uint8_t touchReportId = 5;
 
 // 绝对坐标报告只描述位置。所有鼠标按键都由同一份相对鼠标报告管理。
 #define BRIDGE_ABSOLUTE_REPORT                                           \
@@ -60,7 +62,52 @@ constexpr uint8_t reportMap[] = {
 };
 #undef BRIDGE_ABSOLUTE_REPORT
 
-bool usingBle = false;
+constexpr uint8_t touchReportMap[] = {
+    TUD_HID_REPORT_DESC_KEYBOARD(HID_REPORT_ID(HID_REPORT_ID_KEYBOARD)),
+    TUD_HID_REPORT_DESC_CONSUMER(HID_REPORT_ID(HID_REPORT_ID_CONSUMER_CONTROL)),
+    HID_USAGE_PAGE(HID_USAGE_PAGE_DIGITIZER),
+    HID_USAGE(HID_USAGE_DIGITIZER_TOUCH_SCREEN),
+    HID_COLLECTION(HID_COLLECTION_APPLICATION),
+      HID_REPORT_ID(touchReportId)
+      HID_USAGE(HID_USAGE_DIGITIZER_FINGER),
+      HID_COLLECTION(HID_COLLECTION_LOGICAL),
+        HID_USAGE(HID_USAGE_DIGITIZER_TIP_SWITCH),
+        HID_LOGICAL_MIN(0), HID_LOGICAL_MAX(1),
+        HID_REPORT_SIZE(1), HID_REPORT_COUNT(1),
+        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE),
+        HID_REPORT_SIZE(7), HID_REPORT_COUNT(1),
+        HID_INPUT(HID_CONSTANT),
+        HID_USAGE(HID_USAGE_DIGITIZER_CONTACT_IDENTIFIER),
+        HID_LOGICAL_MIN(0), HID_LOGICAL_MAX(127),
+        HID_REPORT_SIZE(8), HID_REPORT_COUNT(1),
+        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE),
+        HID_USAGE_PAGE(HID_USAGE_PAGE_DESKTOP),
+        HID_USAGE(HID_USAGE_DESKTOP_X), HID_USAGE(HID_USAGE_DESKTOP_Y),
+        HID_LOGICAL_MIN(0), HID_LOGICAL_MAX_N(bridge::kMaxCoordinate, 2),
+        HID_REPORT_SIZE(16), HID_REPORT_COUNT(2),
+        HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE),
+      HID_COLLECTION_END,
+      HID_USAGE_PAGE(HID_USAGE_PAGE_DIGITIZER),
+      HID_USAGE(HID_USAGE_DIGITIZER_CONTACT_COUNT),
+      HID_LOGICAL_MIN(0), HID_LOGICAL_MAX(1),
+      HID_REPORT_SIZE(8), HID_REPORT_COUNT(1),
+      HID_INPUT(HID_DATA | HID_VARIABLE | HID_ABSOLUTE),
+    HID_COLLECTION_END,
+};
+
+enum class Mode { Usb, Ble, BleTouch };
+Mode mode = Mode::Usb;
+
+bool touchMode() { return mode == Mode::BleTouch; }
+
+const char *modeReply() {
+  switch (mode) {
+    case Mode::Usb: return "OK MODE USB";
+    case Mode::Ble: return "OK MODE BLE";
+    case Mode::BleTouch: return "OK MODE BLE_TOUCH";
+  }
+  return "ERR MODE";
+}
 BLEServer bleServer;
 BLECharacteristic bleKeyboard;
 BLECharacteristic bleMouse;
@@ -76,13 +123,12 @@ void stopBle() {
   bleAbsolute = {};
   bleConsumer = {};
   bleServer = {};
+  mode = Mode::Usb;
 }
 
-bool selectBle() {
-  if (usingBle) {
-    return true;
-  }
-  if (!BLE.begin(bridge::config::bleName)) {
+bool selectBle(Mode requested) {
+  const bool touch = requested == Mode::BleTouch;
+  if (!BLE.begin(touch ? bridge::config::bleTouchName : bridge::config::bleName)) {
     return false;
   }
   auto security = BLE.getSecurity();
@@ -101,11 +147,17 @@ bool selectBle() {
 
   BLEHIDDevice hid(bleServer);
   hid.hidInfo(0, 0x01);
-  hid.reportMap(reportMap, sizeof(reportMap));
+  if (touch) {
+    hid.reportMap(touchReportMap, sizeof(touchReportMap));
+  } else {
+    hid.reportMap(reportMap, sizeof(reportMap));
+  }
   bleKeyboard = hid.inputReport(HID_REPORT_ID_KEYBOARD);
-  bleMouse = hid.inputReport(HID_REPORT_ID_MOUSE);
+  if (!touch) {
+    bleMouse = hid.inputReport(HID_REPORT_ID_MOUSE);
+  }
   bleConsumer = hid.inputReport(HID_REPORT_ID_CONSUMER_CONTROL);
-  bleAbsolute = hid.inputReport(absoluteReportId);
+  bleAbsolute = hid.inputReport(touch ? touchReportId : absoluteReportId);
   hid.outputReport(HID_REPORT_ID_KEYBOARD);
   hid.setBatteryLevel(100);
 
@@ -116,7 +168,7 @@ bool selectBle() {
     stopBle();
     return false;
   }
-  usingBle = true;
+  mode = requested;
   return true;
 }
 
@@ -129,15 +181,16 @@ BLEConnInfo encryptedPeer() {
 }
 
 bool ready() {
-  if (!usingBle) {
+  if (mode == Mode::Usb) {
     return usbHid.ready();
   }
   const auto peer = encryptedPeer();
-  return peer && bleKeyboard.isSubscribed(peer.getHandle()) && bleMouse.isSubscribed(peer.getHandle());
+  return peer && bleKeyboard.isSubscribed(peer.getHandle()) &&
+         (touchMode() || bleMouse.isSubscribed(peer.getHandle()));
 }
 
 bool report(uint8_t reportId, const void *data, size_t size) {
-  if (!usingBle) {
+  if (mode == Mode::Usb) {
     return usbHid.SendReport(reportId, data, size);
   }
   const auto peer = encryptedPeer();
@@ -145,7 +198,8 @@ bool report(uint8_t reportId, const void *data, size_t size) {
   switch (reportId) {
     case HID_REPORT_ID_KEYBOARD: characteristic = &bleKeyboard; break;
     case HID_REPORT_ID_MOUSE: characteristic = &bleMouse; break;
-    case absoluteReportId: characteristic = &bleAbsolute; break;
+    case absoluteReportId:
+    case touchReportId: characteristic = &bleAbsolute; break;
     case HID_REPORT_ID_CONSUMER_CONTROL: characteristic = &bleConsumer; break;
     default: return false;
   }
@@ -165,12 +219,30 @@ bool mouseReport(int8_t x = 0, int8_t y = 0, uint8_t buttons = 0, int8_t wheel =
   return report(HID_REPORT_ID_MOUSE, &value, sizeof(value));
 }
 
+int touchX = 0;
+int touchY = 0;
+bool touchPressed = false;
+
+bool touchReport(bool pressed) {
+  const auto value = bridge::singleTouchReport(touchX, touchY, pressed);
+  return report(touchReportId, value.data(), value.size());
+}
+
 bool absolutePosition(int x, int y) {
+  if (touchMode()) {
+    touchX = x;
+    touchY = y;
+    return !touchPressed || touchReport(true);
+  }
   const int16_t coordinates[] = {static_cast<int16_t>(x), static_cast<int16_t>(y)};
   return report(absoluteReportId, coordinates, sizeof(coordinates));
 }
 
 bool screenButton(bool pressed) {
+  if (touchMode()) {
+    touchPressed = pressed;
+    return touchReport(pressed);
+  }
   return mouseReport(0, 0, pressed ? MOUSE_LEFT : 0);
 }
 
@@ -180,15 +252,16 @@ bridge::ScreenGestures screen(
 );
 
 bool screenReady() {
-  if (!usingBle) {
+  if (mode == Mode::Usb) {
     return usbHid.ready();
   }
   const auto peer = encryptedPeer();
-  return peer && bleAbsolute.isSubscribed(peer.getHandle()) && bleMouse.isSubscribed(peer.getHandle());
+  return peer && bleAbsolute.isSubscribed(peer.getHandle()) &&
+         (touchMode() || bleMouse.isSubscribed(peer.getHandle()));
 }
 
 bool androidReady() {
-  if (!usingBle) {
+  if (mode == Mode::Usb) {
     return usbHid.ready();
   }
   const auto peer = encryptedPeer();
@@ -244,13 +317,26 @@ bool releaseReport(bool keyboard) {
   return false;
 }
 
+const char *selectMode(Mode requested) {
+  if (requested == mode) {
+    return modeReply();
+  }
+  if (!screen.release() || !releaseAndroid()) {
+    return "ERR HID_SEND";
+  }
+  if (mode != Mode::Usb) {
+    stopBle();
+  }
+  return requested == Mode::Usb || selectBle(requested) ? modeReply() : "ERR BLE_START";
+}
+
 const char *run(const bridge::Command &command) {
   using bridge::Action;
   switch (command.action) {
     case Action::Ping:
       return "OK ESP32_HID_BRIDGE 1";
     case Action::Info:
-      return usingBle ? "OK MODE BLE" : "OK MODE USB";
+      return modeReply();
     case Action::Status:
       return ready() ? "OK HID_READY" : "OK HID_WAITING";
     case Action::ScreenStatus:
@@ -260,33 +346,29 @@ const char *run(const bridge::Command &command) {
     case Action::AndroidKey:
       return sent(androidKey(command.first));
     case Action::Usb:
-      if (usingBle) {
-        if (!screen.release() || !releaseAndroid()) {
-          return "ERR HID_SEND";
-        }
-        stopBle();
-        usingBle = false;
-      }
-      return "OK MODE USB";
+      return selectMode(Mode::Usb);
     case Action::Ble:
-      if (!usingBle && (!screen.release() || !releaseAndroid())) {
-        return "ERR HID_SEND";
-      }
-      return selectBle() ? "OK MODE BLE" : "ERR BLE_START";
+      return selectMode(Mode::Ble);
+    case Action::BleTouch:
+      return selectMode(Mode::BleTouch);
     case Action::Point:
+      return touchMode() ? "ERR MODE" : sent(screen.execute(command));
     case Action::Tap:
     case Action::DoubleTap:
     case Action::LongPress:
     case Action::Swipe:
     case Action::Drag:
-      return sent(screen.execute(command));
+      return sent((!touchMode() || screenReady()) && screen.execute(command));
     case Action::Move:
-      return sent(screen.release() && mouseReport(command.first, command.second));
+      return touchMode() ? "ERR MODE" : sent(screen.release() && mouseReport(command.first, command.second));
     case Action::Scroll:
-      return sent(screen.release() && mouseReport(0, 0, 0, command.first, command.second));
+      return touchMode() ? "ERR MODE" : sent(screen.release() && mouseReport(0, 0, 0, command.first, command.second));
     case Action::Key:
     case Action::Click: {
       const bool keyboard = command.action == Action::Key;
+      if (!keyboard && touchMode()) {
+        return "ERR MODE";
+      }
       if (!keyboard && !screen.release()) {
         return "ERR HID_SEND";
       }
@@ -297,7 +379,7 @@ const char *run(const bridge::Command &command) {
     }
     case Action::Release: {
       const bool keyReleased = releaseReport(true);
-      const bool mouseReleased = releaseReport(false);
+      const bool mouseReleased = touchMode() || releaseReport(false);
       const bool screenReleased = screen.release();
       const bool androidReleased = releaseAndroid();
       return sent(keyReleased && mouseReleased && screenReleased && androidReleased);
@@ -314,7 +396,7 @@ void setup() {
   usbHid.begin();
   USB.begin();
   if (bootInBleMode) {
-    selectBle();
+    selectBle(Mode::Ble);
   }
   Serial0.println("READY ESP32_HID_BRIDGE 1");
 }

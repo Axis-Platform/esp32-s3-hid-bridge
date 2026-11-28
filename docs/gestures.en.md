@@ -2,7 +2,7 @@
 
 [简体中文](gestures.md) · English
 
-The API follows Axis Device Control names, pixel origin, and default durations. The ESP32-S3 sends HID absolute pointer coordinates and left mouse button reports. Verify that the head unit supports absolute pointing and that the target application responds to the intended mouse gestures. Multi-touch requires a separate touch-input capability.
+The API follows Axis Device Control names, pixel origin, and default durations. Mouse modes send absolute position and left mouse button reports. [BLE touchscreen](#ble-touchscreen) sends a single touch contact. Verify that the head unit supports absolute pointing and that the target application responds to the intended mouse gestures. Multi-touch requires a separate touch-input capability.
 
 ## Dimensions and positioning
 
@@ -50,7 +50,7 @@ Long press and swipe accept 1–5000 ms. Drag accepts 501–5000 ms. The firmwar
 
 ## Verify the target
 
-First establish the [ordinary-peripheral baseline](cockpit-testing.en.md#check-the-head-unit-with-ordinary-peripherals).
+For mouse mode, first establish the [ordinary-peripheral baseline](cockpit-testing.en.md#check-the-head-unit-with-ordinary-peripherals).
 
 1. Open a safe test UI. Connect over USB or BLE and wait for `SCREEN_STATUS` to return `OK SCREEN_READY`.
 2. Use `POINT` to check the center and at least two widely separated points. If the pointer does not move, lands on another display, or is offset, resolve absolute-pointer support, display routing, or mapping before clicking.
@@ -58,4 +58,10 @@ First establish the [ordinary-peripheral baseline](cockpit-testing.en.md#check-t
 4. Use a control that supports dragging to verify endpoints and direction. Drag holds at the start before moving.
 5. Test both transports separately. If a BLE host retains an old HID descriptor after a firmware change, forget the device in Bluetooth settings and pair it again.
 
-`OK HID_SENT` confirms the device-side transport result. Confirm position, press and release, and the app's response on the target. After a gesture failure, the firmware attempts to release the left button and requires release before starting another coordinate gesture. If necessary, reconnect the target and use `RELEASE`.
+`OK HID_SENT` confirms the device-side transport result. Confirm position, press and release, and the app's response on the target. After a gesture failure, the firmware attempts to release the left button or touch contact and requires release before starting another coordinate gesture. If necessary, reconnect the target and use `RELEASE`.
+
+## BLE touchscreen
+
+`MODE BLE_TOUCH` sends a single touch contact for `TAP`, `DOUBLE_TAP`, `LONG_PRESS`, `SWIPE`, and `DRAG`. After forgetting the previous BLE pairing, pair **ESP32 HID Touch**. `SCREEN_STATUS` reports touch availability. Use visible test targets to verify contact positions across the display. `POINT` has no hover equivalent in this mode.
+
+Some hosts rotate external touch coordinates to match the display. Configure the caller's inverse rotation before sending coordinates, and verify it again after changing the display orientation. The standalone CLI and Python screen API scale the supplied pixel axes directly.

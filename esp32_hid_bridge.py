@@ -102,8 +102,8 @@ class HidBridge:
 
     def set_mode(self, mode: str) -> None:
         mode = mode.upper()
-        if mode not in ("USB", "BLE"):
-            raise ValueError("模式必须为 USB 或 BLE")
+        if mode not in ("USB", "BLE", "BLE_TOUCH"):
+            raise ValueError("模式必须为 USB、BLE 或 BLE_TOUCH")
         self._expect(f"MODE {mode}", f"OK MODE {mode}")
 
     def is_ready(self) -> bool:

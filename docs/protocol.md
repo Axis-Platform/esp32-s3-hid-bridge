@@ -11,15 +11,15 @@
 | 请求 | 说明 |
 | --- | --- |
 | `PING` | 识别固件和协议版本 |
-| `INFO` | 当前模式，回复 `OK MODE USB` 或 `OK MODE BLE` |
+| `INFO` | 当前模式，回复 `OK MODE USB`、`OK MODE BLE` 或 `OK MODE BLE_TOUCH` |
 | `STATUS` | `OK HID_READY` 表示就绪，`OK HID_WAITING` 表示等待主机 |
-| `MODE USB` / `MODE BLE` | 切换输出，回复 `OK MODE <模式>`。同一模式可重复选择 |
+| `MODE USB` / `MODE BLE` / `MODE BLE_TOUCH` | 切换输出，回复 `OK MODE <模式>`。同一模式可重复选择 |
 | `KEY <键> [修饰位]` | 按下并释放。键名见下文 |
 | `MOVE <dx> <dy>` | 相对位移，正值通常为右、下 |
 | `CLICK [LEFT\|RIGHT\|MIDDLE]` | 按下并释放鼠标键，默认左键 |
 | `SCROLL <纵向> [横向]` | 发送相对滚动报告，默认横向为 0 |
 | `RELEASE` | 尝试释放键盘、鼠标以及尚未释放的坐标手势与系统键 |
-| `SCREEN_STATUS` | 查询绝对坐标及鼠标按键报告是否可用，回复 `OK SCREEN_READY` 或 `OK SCREEN_WAITING` |
+| `SCREEN_STATUS` | 查询当前模式的绝对鼠标或触屏报告是否可用，回复 `OK SCREEN_READY` 或 `OK SCREEN_WAITING` |
 | `ANDROID_STATUS` | 系统键报告通道，返回 `OK ANDROID_READY` 或 `OK ANDROID_WAITING` |
 | `ANDROID <key>` | 按下并释放 [安卓系统键](android-keys.md)，如 `ANDROID BACK` |
 | `POINT <x> <y>` | 绝对定位，无按键报告 |
@@ -34,7 +34,7 @@
 
 修饰位用整数 0–255，位 0–7 依序是左 Ctrl、Shift、Alt、GUI 和右 Ctrl、Shift、Alt、GUI。例如 `KEY A 0x02` 为左 Shift 加 A。
 
-`OK HID_SENT` 表示 USB 报告传输成功，或 BLE 协议栈接受了通知。应用是否消费输入需要从目标侧观测。USB 模式下，三个状态指令都查询同一个 HID 端点。BLE 模式下，就绪要求恰好有一条连接，且该连接已加密。`STATUS` 检查键盘与相对鼠标报告订阅，`SCREEN_STATUS` 检查绝对位置与鼠标按键报告订阅，`ANDROID_STATUS` 检查 Consumer Control 报告订阅。按键与点击会在释放失败时有限次补发中性报告。
+`OK HID_SENT` 表示 USB 报告传输成功，或 BLE 协议栈接受了通知。应用是否消费输入需要从目标侧观测。USB 模式下，三个状态指令都查询同一个 HID 端点。两种 BLE 模式都要求恰好有一条已加密连接。鼠标模式下，`STATUS` 检查键盘与相对鼠标报告订阅，`SCREEN_STATUS` 检查绝对位置与鼠标按键报告订阅，`ANDROID_STATUS` 检查 Consumer Control 报告订阅。按键与点击会在释放失败时有限次补发中性报告。
 
 | 错误 | 含义 |
 | --- | --- |
@@ -43,16 +43,19 @@
 | `ERR ARGUMENT` | 参数缺失、格式错误或键名无效 |
 | `ERR RANGE` | 参数超出范围 |
 | `ERR BLE_START` | BLE 初始化或广播启动失败 |
+| `ERR MODE` | 当前模式不支持此指令 |
 | `ERR HID_SEND` | 端点未就绪或报告发送失败 |
 
 超时时，输入可能已经执行。Python 客户端关闭串口并抛出 `TimeoutError`，不会自动重发。重连前先核对目标状态。若系统键或坐标手势返回 `ERR HID_SEND`，必要时重连原目标并尝试 `RELEASE`，再切换传输模式。
+
+`BLE_TOUCH` 下，`STATUS` 检查键盘订阅，`SCREEN_STATUS` 检查触屏报告订阅。此模式的五种坐标手势发送触点事件，`POINT`、`MOVE`、`CLICK`、`SCROLL` 返回 `ERR MODE`。切换 BLE 模式前，在目标端忘记旧配对。
 
 ## Python API
 
 | 方法 | 行为 |
 | --- | --- |
 | `HidBridge(port, *, baud=115200, timeout=3, settle=0.7)` | 创建客户端。进入上下文时打开 UART 和校验固件标识 |
-| `set_mode("USB")` / `set_mode("BLE")` | 切换传输 |
+| `set_mode("USB")` / `set_mode("BLE")` / `set_mode("BLE_TOUCH")` | 切换传输 |
 | `is_ready()` | 返回 `STATUS` 报告的基础键鼠就绪状态 |
 | `send(command, *, timeout=None)` | 发送原始请求并返回完整 `OK …` 响应，可单独指定本条的回复超时 |
 | `key(usage, modifiers=0)` | 发送键名或整数 HID Usage ID |

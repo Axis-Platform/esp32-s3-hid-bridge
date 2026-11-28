@@ -11,15 +11,15 @@ Send `PING` first and expect `OK ESP32_HID_BRIDGE 1`. Responses are `OK <result>
 | Request | Behavior |
 | --- | --- |
 | `PING` | Read firmware identity and protocol version |
-| `INFO` | Read the mode as `OK MODE USB` or `OK MODE BLE` |
+| `INFO` | Read the mode as `OK MODE USB`, `OK MODE BLE`, or `OK MODE BLE_TOUCH` |
 | `STATUS` | Returns `OK HID_READY` or `OK HID_WAITING` |
-| `MODE USB` / `MODE BLE` | Selects the transport and returns `OK MODE <mode>`. You can select the current mode again |
+| `MODE USB` / `MODE BLE` / `MODE BLE_TOUCH` | Selects the transport and returns `OK MODE <mode>`. You can select the current mode again |
 | `KEY <key> [modifiers]` | Presses and releases a key |
 | `MOVE <dx> <dy>` | Moves the mouse by relative units. Positive values generally move right and down |
 | `CLICK [LEFT\|RIGHT\|MIDDLE]` | Presses and releases a mouse button. Default is left |
 | `SCROLL <vertical> [horizontal]` | Sends relative scroll values. Horizontal defaults to zero |
 | `RELEASE` | Attempts to release keyboard, mouse, and any pending coordinate gesture or system key |
-| `SCREEN_STATUS` | Returns `OK SCREEN_READY` or `OK SCREEN_WAITING` for absolute-position and mouse-button reports |
+| `SCREEN_STATUS` | Returns `OK SCREEN_READY` or `OK SCREEN_WAITING` for absolute mouse or touch reports, depending on the mode |
 | `ANDROID_STATUS` | Returns `OK ANDROID_READY` or `OK ANDROID_WAITING` for the system-key report channel |
 | `ANDROID <key>` | Presses and releases an [Android system key](android-keys.en.md), for example `ANDROID BACK` |
 | `POINT <x> <y>` | Sets absolute position without a button press |
@@ -34,7 +34,7 @@ Raw coordinates use the HID range of 0–32767. The CLI with `--screen WIDTH HEI
 
 Modifiers are integers from 0 to 255. Bits 0–7 are left Ctrl, Shift, Alt, and GUI, followed by right Ctrl, Shift, Alt, and GUI. `KEY A 0x02` sends left Shift with A.
 
-`OK HID_SENT` indicates a successful USB report transfer or a notification accepted by the BLE stack. Observe the target to verify that the application consumed the input. In USB mode all three status commands check the same HID endpoint. In BLE mode they require exactly one connection, which must be encrypted. `STATUS` checks keyboard and relative mouse report subscriptions, `SCREEN_STATUS` checks absolute position and mouse button report subscriptions, and `ANDROID_STATUS` checks the Consumer Control report subscription. The firmware retries neutral reports a bounded number of times if a release fails.
+`OK HID_SENT` indicates a successful USB report transfer or a notification accepted by the BLE stack. Observe the target to verify that the application consumed the input. In USB mode all three status commands check the same HID endpoint. Both BLE profiles require exactly one connection, which must be encrypted. In mouse BLE mode, `STATUS` checks keyboard and relative mouse report subscriptions, `SCREEN_STATUS` checks absolute position and mouse button report subscriptions, and `ANDROID_STATUS` checks the Consumer Control report subscription. The firmware retries neutral reports a bounded number of times if a release fails.
 
 | Error | Meaning |
 | --- | --- |
@@ -43,16 +43,19 @@ Modifiers are integers from 0 to 255. Bits 0–7 are left Ctrl, Shift, Alt, and 
 | `ERR ARGUMENT` | Missing or malformed argument, or invalid key name |
 | `ERR RANGE` | Value out of range |
 | `ERR BLE_START` | BLE initialization or advertising failed |
+| `ERR MODE` | Command unavailable in the current mode |
 | `ERR HID_SEND` | Endpoint not ready or report delivery failed |
 
 A timed-out input may have already executed. The Python client closes the serial connection and raises `TimeoutError` without retrying the command. Check the target before reconnecting. If `ERR HID_SEND` follows a failed system key or coordinate gesture, reconnect the same target if needed and try `RELEASE` before switching transports.
+
+In `BLE_TOUCH`, `STATUS` checks the keyboard subscription and `SCREEN_STATUS` checks the touch report subscription. `POINT`, `MOVE`, `CLICK`, and `SCROLL` return `ERR MODE`; the five coordinate gestures send contact events. Forget the target's old BLE pairing before changing BLE profiles.
 
 ## Python API
 
 | Method | Behavior |
 | --- | --- |
 | `HidBridge(port, *, baud=115200, timeout=3, settle=0.7)` | Creates the client. Entering the context opens UART and verifies the firmware identity |
-| `set_mode("USB")` / `set_mode("BLE")` | Selects the transport |
+| `set_mode("USB")` / `set_mode("BLE")` / `set_mode("BLE_TOUCH")` | Selects the transport |
 | `is_ready()` | Returns the basic keyboard and mouse readiness reported by `STATUS` |
 | `send(command, *, timeout=None)` | Sends a raw request and returns the full `OK …` reply. Accepts a per-request reply timeout |
 | `key(usage, modifiers=0)` | Sends a named key or integer HID Usage ID |

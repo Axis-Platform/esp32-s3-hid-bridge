@@ -63,6 +63,10 @@ You can also run `python -m pip install .` and start the session with `esp32-hid
 
 If the same computer receives the input, focus a test window and place the pointer over a safe test area before sending input.
 
+## Bluetooth touchscreen mode
+
+Use `MODE BLE_TOUCH` for single-contact touchscreen gestures. Pair **ESP32 HID Touch** and wait for `SCREEN_STATUS` to return `OK SCREEN_READY`. Keyboard and system keys are available in this mode. Select `MODE BLE` to use a Bluetooth mouse. Forget the previous pairing on the target before switching between the two BLE profiles so it reads the correct HID descriptor. [Touchscreen setup and coordinate verification](docs/gestures.en.md#ble-touchscreen)
+
 ## Use screen coordinates
 
 Set the target's logical display dimensions. Pixel coordinates go from top-left `(0, 0)` to bottom-right `(width-1, height-1)`. Start a session with screen dimensions as shown below. Close the previous session first if it still owns the port. For BLE, send `MODE BLE` in the new session and wait for the target to reconnect or pair.
@@ -85,7 +89,7 @@ SWIPE 1400 540 500 540 300
 DRAG 500 540 1100 540 1000
 ```
 
-The bridge uses absolute pointer positions and the left mouse button. Applications can handle mouse holds, dragging, and touchscreen gestures differently. [Coordinate mapping and gesture timing](docs/gestures.en.md)
+In mouse mode the bridge uses absolute pointer positions and the left mouse button. Applications can handle mouse holds, dragging, and touchscreen gestures differently. [Coordinate mapping and gesture timing](docs/gestures.en.md)
 
 ## Python API
 

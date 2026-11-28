@@ -15,13 +15,17 @@ def test_modes_validation_and_recovery():
     with HidBridge(PORT, baud=baud, timeout=8) as bridge:
         initial_mode = bridge.send("INFO").split()[-1]
         try:
-            for mode in ("USB", "BLE", "USB", "BLE"):
+            for mode in ("USB", "BLE", "BLE_TOUCH", "BLE", "USB", "BLE_TOUCH"):
                 bridge.set_mode(mode)
                 bridge.set_mode(mode)
                 assert bridge.send("INFO") == f"OK MODE {mode}"
                 assert bridge.send("STATUS") in ("OK HID_READY", "OK HID_WAITING")
                 assert bridge.send("SCREEN_STATUS") in ("OK SCREEN_READY", "OK SCREEN_WAITING")
                 assert bridge.send("ANDROID_STATUS") in ("OK ANDROID_READY", "OK ANDROID_WAITING")
+
+            for command in ("MOVE 1 1", "CLICK LEFT", "SCROLL 1", "POINT 0 0"):
+                with pytest.raises(BridgeError, match="ERR MODE"):
+                    bridge.send(command)
 
             for command, error in [
                 ("MOVE 128 0", "ERR RANGE"),
