@@ -2,33 +2,48 @@
 
 简体中文 · [English](README.en.md)
 
-面向智能座舱的人机界面（HMI）测试工具。测试电脑通过串口控制 ESP32-S3，由开发板向车机发送 USB 或低功耗蓝牙（BLE）键鼠输入。可用于重复执行菜单导航、列表滚动和文本输入。提供命令行、Python 客户端和公开串口协议。
+面向智能座舱的人机界面（HMI）测试工具。测试电脑通过串口控制 ESP32-S3，由开发板向车机发送 USB 键鼠、低功耗蓝牙（BLE）键鼠或 BLE 触屏输入。可用于重复执行菜单导航、列表滚动和文本输入。提供命令行、Python 客户端和公开串口协议。
+
+## 选开发板
+
+本仓库的固件直接支持 **ESP32-S3**。首次使用建议选同时带 USB 转 UART 和原生 USB/OTG 数据口的 ESP32-S3 开发板。只测蓝牙时，控制电脑接 UART 即可。已有普通 ESP32、ESP32-C3/C6 或 ESP32-S2 的用户，需要更换为 S3，或按所需输出模式移植固件。 [其他型号的可用方案](docs/setup-and-testing.md#开发板兼容性)
 
 ## 使用前先验证车机
 
 - **USB**：选支持 USB 主机模式和 HID 的车机数据口。先插已知可用的有线鼠标，确认能在目标界面移动指针、点击和滚动。
 - **蓝牙**：用明确支持 BLE HID（HID over GATT）的鼠标做基线，验证车机能发现、配对并接收实际输入。电话、音乐或通过 2.4 GHz USB 接收器工作的鼠标都不能证明 BLE HID 可用。
-- **坐标与观测**：普通鼠标通过后，用开发板的 `POINT` 验证绝对定位，再逐项验收手势。使用相机或经授权的采集链路单独观测车机画面和声音。
+- **坐标与观测**：鼠标模式用 `POINT` 验证绝对定位。触屏模式用可见测试控件验证触点落位。两个模式都需逐项验收目标应用的手势响应。使用相机或经授权的采集链路单独观测车机画面和声音。
 
 在驻车状态或台架上使用。 [车机兼容性检查与测试流程](docs/cockpit-testing.md)
 
 ## 接线
 
-| 模式 | 控制电脑 | 接收键鼠的目标设备 |
+控制电脑接开发板的 USB 转 UART 口。目标设备按所选模式连接。
+
+| 模式 | 模式指令 | 目标设备的连接方式 |
 | --- | --- | --- |
-| USB | 接开发板的 USB 转 UART 口 | 接开发板的原生 USB/OTG 口 |
-| BLE | 接开发板的 USB 转 UART 口 | 从蓝牙设置配对 **ESP32 HID Bridge** |
+| USB 键鼠 | `MODE USB` | 接开发板的原生 USB/OTG 口 |
+| BLE 键鼠 | `MODE BLE` | 配对 **ESP32 HID Bridge** |
+| BLE 触屏 | `MODE BLE_TOUCH` | 配对 **ESP32 HID Touch** |
 
 有线模式需要带原生 USB 数据口的 ESP32-S3 开发板。原生 USB/OTG 和 USB 转 UART 是两个独立端口，均需使用可传输数据的线缆。无线模式只需控制电脑侧的 UART 连线，目标设备需支持 BLE HID（HID over GATT）。
 
 ## 从源码烧录
 
-使用 Arduino CLI 和 Arduino ESP32 核心 **4.0.0**。首次写入前按需备份开发板原有闪存。以下以 16 MB Flash 为例，其他板子按实际容量调整 `FlashSize`。
+先克隆仓库。若要维护自己的修改，可先在 GitHub Fork，再克隆自己的副本。
+
+```bash
+git clone https://github.com/Axis-Platform/esp32-s3-hid-bridge.git
+cd esp32-s3-hid-bridge
+```
+
+以下命令在 Bash 中执行，使用 Arduino CLI 和 Arduino ESP32 核心 **4.0.0**。Windows 用户也可按下文使用 Arduino IDE。首次写入前按需备份开发板原有闪存。以下以 16 MB Flash 为例，其他板子按实际容量调整 `FlashSize`。把 `port` 换成开发板的 USB 转 UART 端口，先关闭占用它的串口工具。 [安装 Arduino CLI](https://docs.arduino.cc/arduino-cli/installation)
 
 ```bash
 esp32_index=https://espressif.github.io/arduino-esp32/package_esp32_index.json
 arduino-cli core update-index --additional-urls "$esp32_index"
 arduino-cli core install esp32:esp32@4.0.0 --additional-urls "$esp32_index"
+arduino-cli board list
 
 board='esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=default,FlashSize=16M,UploadSpeed=460800'
 port='<UART 设备路径>'
@@ -36,18 +51,32 @@ arduino-cli compile --fqbn "$board" --build-path build firmware/hid_bridge
 arduino-cli upload --fqbn "$board" --input-dir build --port "$port" firmware/hid_bridge
 ```
 
-使用 Arduino IDE 时选择 ESP32S3 Dev Module，设置 **USB Mode → USB-OTG (TinyUSB)**、**USB CDC On Boot → Disabled**，烧录端口选择 USB 转 UART。
+也可以用 Arduino IDE。按 Espressif 的安装指南添加板卡索引，在开发板管理器安装 **esp32 by Espressif Systems 4.0.0**。打开 `firmware/hid_bridge/hid_bridge.ino`，选择 **ESP32S3 Dev Module**。将 **USB Mode** 设为 **USB-OTG (TinyUSB)**、**USB CDC On Boot** 设为 **Disabled**，**Flash Size** 设为实物容量。选择 USB 转 UART 端口后上传。 [Arduino ESP32 安装指南](https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html)
 
 ## 发送输入
 
-安装 Python 3.10 或以上版本，从仓库根目录执行：
+安装 Python 3.10 或以上版本。在仓库根目录安装依赖，再查看串口列表。
 
 ```bash
 python -m pip install -r requirements.txt
+python -m serial.tools.list_ports -v
+```
+
+在 macOS 或 Linux 中，将示例路径换成列表中的 USB 转 UART 端口。Linux 上常见端口为 `/dev/ttyUSB0`。
+
+```bash
+port='/dev/cu.usbserial-example'
 python send_command.py "$port"
 ```
 
-在同一个会话中逐行输入。USB 是默认模式。使用蓝牙时，先输入 `MODE BLE`，保持会话打开，在目标设备上完成配对，等 `STATUS` 返回 `OK HID_READY` 后再发键鼠指令。
+在 Windows PowerShell 中，将 `COM5` 换成实际端口。
+
+```powershell
+$port = 'COM5'
+python send_command.py "$port"
+```
+
+在打开的会话中先输入 `PING`。收到 `OK ESP32_HID_BRIDGE 1` 即可继续。后续指令也在同一会话中逐行输入。USB 是默认模式。测试蓝牙键鼠时，先输入 `MODE BLE`，保持会话打开，在目标设备上完成配对，等 `STATUS` 返回 `OK HID_READY` 后再发键鼠指令。
 
 ```text
 MODE BLE
@@ -67,21 +96,19 @@ MODE USB
 
 ## 蓝牙触屏模式
 
-选择 `MODE BLE_TOUCH` 后配对 **ESP32 HID Touch**，等待 `SCREEN_STATUS` 返回 `OK SCREEN_READY`。此模式支持单指触屏手势、键盘和系统键。固件 0.5.0 起支持双指缩放，0.6.0 起支持实时按下、移动和抬起。使用蓝牙鼠标时选择 `MODE BLE`。切换 BLE 模式或升级到 HID 报告结构有变化的固件后，请在目标端忘记旧设备并重新配对。[触屏配置与坐标验收](docs/gestures.md#ble-触屏)
+车机需能识别 BLE HID 触屏，并将触点路由到目标显示屏。此模式支持单指触屏手势、键盘和系统键。固件 0.5.0 起支持双指缩放，0.6.0 起支持实时按下、移动和抬起。切换 BLE 模式或升级到 HID 报告结构有变化的固件后，请在目标端忘记旧设备并重新配对。 [触屏配置与坐标验收](docs/gestures.md#ble-触屏)
 
 ## 按屏幕坐标操作
 
-座舱自动化可使用 `tap`、`double_tap`、`long_press`、`swipe` 和 `drag`。传入目标屏的实际逻辑尺寸，坐标从左上角 `(0, 0)` 起算，右下角为 `(width-1, height-1)`。用下列命令启动带屏幕尺寸的会话。若上一节的会话仍占用串口，先退出。需要 BLE 时，在新会话中发送 `MODE BLE`，等待目标重新连上或配对。
+座舱自动化可使用 `tap`、`double_tap`、`long_press`、`swipe` 和 `drag`。传入目标屏的实际逻辑尺寸，坐标从左上角 `(0, 0)` 起算，右下角为 `(width-1, height-1)`。先退出占用串口的旧会话，再用上文设置的端口启动带屏幕尺寸的会话。将 `1920 1080` 换成目标屏的逻辑宽高。
 
 ```bash
 python send_command.py "$port" --screen 1920 1080
 ```
 
-```text
-SCREEN_STATUS
-```
+打开安全测试页，在新会话里输入所需的模式指令。使用触屏时发 `MODE BLE_TOUCH`，在目标端配对 **ESP32 HID Touch**。其他模式参照 [接线与模式](#接线)。
 
-等到 `OK SCREEN_READY` 后发送 `POINT 960 540`。在目标屏确认落点，再逐项尝试以下手势。
+发送 `SCREEN_STATUS`，等到 `OK SCREEN_READY` 后验证落点。键鼠模式用 `POINT 960 540` 观察指针位置。触屏模式用 `TAP 960 540` 点击该位置的可见测试控件，观察实际响应。再选几个相隔较远的点核对映射，确认后逐项试用下列手势。坐标按测试控件的位置调整。
 
 ```text
 TAP 960 540
@@ -95,7 +122,7 @@ DRAG 500 540 1100 540 1000
 
 ## Python 接口
 
-先用 `POINT` 确认目标显示屏和坐标映射，再运行以下示例。
+以下示例使用 USB 键鼠。请替换串口路径和屏幕尺寸，并先在目标界面用 `POINT` 确认落点。
 
 ```python
 from esp32_hid_bridge import HidBridge

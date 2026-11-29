@@ -27,7 +27,7 @@
 | `LONG_PRESS <x> <y> [duration_ms]` | 长按，默认 1000 ms |
 | `SWIPE <x1> <y1> <x2> <y2> [duration_ms]` | 按住后直接滑动，默认 500 ms |
 | `DRAG <x1> <y1> <x2> <y2> [duration_ms]` | 起点先按住再移动，默认总时长 1000 ms |
-| `PINCH <a1x> <a1y> <a2x> <a2y> <b1x> <b1y> <b2x> <b2y> [duration_ms]` | 将触点 A、B 从各自起点同步移动到终点。默认 500 毫秒，仅 BLE_TOUCH |
+| `PINCH <a1x> <a1y> <a2x> <a2y> <b1x> <b1y> <b2x> <b2y> [duration_ms]` | 将触点 A、B 从各自起点同步移动到终点。默认 500 ms，范围 1–5000 ms，仅 `BLE_TOUCH`。两指起点要分开，终点也要分开 |
 | `TOUCH_STREAM` | 探测实时触控支持。BLE_TOUCH 下返回 `OK TOUCH_STREAM` |
 | `TOUCH_DOWN <x> <y>` / `TOUCH_MOVE <x> <y>` / `TOUCH_UP <x> <y>` | 按下、移动或释放同一个 BLE 触点 |
 
@@ -47,12 +47,25 @@
 | `ERR RANGE` | 参数超出范围 |
 | `ERR BLE_START` | BLE 初始化或广播启动失败 |
 | `ERR MODE` | 当前模式不支持此指令 |
-| `ERR HID_SEND` | 端点未就绪或报告发送失败 |
+| `ERR HID_SEND` | 端点未就绪、报告发送失败，或 `TOUCH_MOVE` 没有可更新的活动触点 |
 
 超时时，输入可能已经执行。Python 客户端关闭串口并抛出 `TimeoutError`，不会自动重发。重连前先核对目标状态。若系统键或坐标手势返回 `ERR HID_SEND`，必要时重连原目标并尝试 `RELEASE`，再切换传输模式。
 
 `BLE_TOUCH` 下，`STATUS` 检查键盘订阅，`SCREEN_STATUS` 检查触屏报告订阅。此模式的坐标手势发送触点事件，`POINT`、`MOVE`、`CLICK`、`SCROLL` 返回 `ERR MODE`。切换 BLE 模式前，在目标端忘记旧配对。
-固件 0.6.0 加入实时触控命令。按住期间持续更新触点。用当前位置发送 `TOUCH_MOVE` 可延长 1.5 秒的触点有效期，且不会额外发送 HID 位移。超时后固件尝试释放并重试失败的报告。正常结束使用 `TOUCH_UP` 或 `RELEASE`。Python 客户端提供 `screen.supports_touch_stream()` 与 `screen.touch(phase, x, y)`。
+
+## 实时触控
+
+实时触控由固件 0.6.0 引入。进入 `BLE_TOUCH` 后，先发 `TOUCH_STREAM` 探测支持，再用 `SCREEN_STATUS` 确认目标已订阅触屏报告。以下是使用 `--screen 1920 1080` 时的一段示例，调用方应等待每条回复后立即发下一条。
+
+```text
+TOUCH_DOWN 960 540
+TOUCH_MOVE 1100 540
+TOUCH_UP 1100 540
+```
+
+按住期间每隔不到 1.5 秒发送一次 `TOUCH_MOVE`，可在坐标不变时用当前位置续期。坐标未变时只续期。达到 1.5 秒没有更新，固件会尝试释放触点。若释放报告发送失败，固件会继续重试。
+
+确定触点已过期时，等待 `SCREEN_STATUS` 就绪，再用新的 `TOUCH_DOWN` 开始下一次手势。正常结束用 `TOUCH_UP`。需要清理所有输入时可发 `RELEASE`。Python 客户端用 `screen.supports_touch_stream()` 探测功能，用 `screen.touch(phase, x, y)` 发送阶段，`phase` 可取 `"down"`、`"move"`、`"up"`。
 
 ## Python API
 
@@ -60,7 +73,7 @@
 | --- | --- |
 | `HidBridge(port, *, baud=115200, timeout=3, settle=0.7)` | 创建客户端。进入上下文时打开 UART 和校验固件标识 |
 | `set_mode("USB")` / `set_mode("BLE")` / `set_mode("BLE_TOUCH")` | 切换传输 |
-| `is_ready()` | 返回 `STATUS` 报告的基础键鼠就绪状态 |
+| `is_ready()` | 返回 `STATUS` 报告的就绪状态。`BLE_TOUCH` 下只检查键盘，触屏应查询 `screen.is_ready()` |
 | `send(command, *, timeout=None)` | 发送原始请求并返回完整 `OK …` 响应，可单独指定本条的回复超时 |
 | `key(usage, modifiers=0)` | 发送键名或整数 HID Usage ID |
 | `move(x, y)` / `click(button="LEFT")` | 鼠标移动、点击 |

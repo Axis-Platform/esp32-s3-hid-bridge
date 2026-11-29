@@ -2,17 +2,17 @@
 
 [简体中文](gestures.md) · English
 
-The API follows Axis Device Control names, pixel origin, and default durations. Mouse modes send absolute position and left mouse button reports. [BLE touchscreen](#ble-touchscreen) sends a single touch contact. Verify that the head unit supports absolute pointing and that the target application responds to the intended mouse gestures. Firmware 0.5.0 adds two-finger zoom over BLE.
+The API follows Axis Device Control names, pixel origin, and default durations. Mouse modes send absolute position and left mouse button reports. [BLE touchscreen](#ble-touchscreen) sends contact reports. Check absolute mouse placement, mouse gestures, or touchscreen gestures in the target application as needed.
 
 ## Dimensions and positioning
 
 Use the logical width and height of the target display in pixels, with the same orientation as the target. The top-left pixel is `(0, 0)` and the bottom-right pixel is `(width-1, height-1)`. Convert coordinates from resized, cropped, or rotated images back to the target display first.
 
-The bridge linearly maps each pixel axis to the HID range of 0–32767, rounding to the nearest integer. A one-pixel axis maps to 0. The host handles display selection, scaling, and rotation. On a multi-display setup, move the pointer to the intended screen and check placement at several points.
+The bridge linearly maps each pixel axis to the HID range of 0–32767, rounding to the nearest integer. A one-pixel axis maps to 0. The host handles display selection, scaling, and rotation. On a multi-display setup, verify the destination display, placement, and scaling. In mouse mode, you can move the pointer to the intended display first and then check where `POINT` lands.
 
 ## Python API
 
-Run this example after confirming the target display and coordinates with `POINT`.
+This example uses mouse mode. Check that USB or BLE keyboard and mouse mode is active, then confirm the target display and coordinate mapping with `POINT`.
 
 ```python
 from esp32_hid_bridge import HidBridge
@@ -30,7 +30,7 @@ with HidBridge("/dev/cu.usbserial-example") as bridge:
 | Method | Behavior |
 | --- | --- |
 | `get_screen_size()` | Returns the configured dimensions as `{"width": w, "height": h}`. The bridge cannot query the target's display dimensions over HID |
-| `is_ready()` | Checks report transport. Verify placement on the target with `point` |
+| `is_ready()` | Checks report transport. Verify placement on the target once the channel is ready |
 | `point(x, y)` | Moves the pointer without pressing a button |
 | `tap(x, y)` | Clicks once and returns `{"value": t}`, where `t` is local `time.perf_counter()` in seconds after the serial success response |
 | `double_tap(x, y)` | Clicks twice at one point. The firmware waits 80 ms after sending the first release before attempting the second press |
@@ -66,8 +66,9 @@ For mouse mode, first establish the [ordinary-peripheral baseline](cockpit-testi
 
 Some hosts rotate external touch coordinates to match the display. Configure the caller's inverse rotation before sending coordinates, and verify it again after changing the display orientation. The standalone CLI and Python screen API scale the supplied pixel axes directly.
 
-
 Firmware 0.5.0 adds `screen.pinch(ax, ay, ax_end, ay_end, bx, by, bx_end, by_end, duration_ms=500)`
 in `BLE_TOUCH`. Pass the start and end positions of finger A, then those of finger B,
 in the configured screen pixel space. Move the points apart to zoom in and closer
-together to zoom out. Re-pair after upgrading and verify zoom in the target application.
+together to zoom out. The two start points must differ, and so must the two endpoints. Re-pair after upgrading and verify zoom in the target application.
+
+Firmware 0.6.0 adds live press, move, and release. [Live touch commands and recovery](protocol.en.md#live-touch)

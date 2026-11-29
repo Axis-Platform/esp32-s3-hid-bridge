@@ -2,7 +2,7 @@
 
 [简体中文](cockpit-testing.md) · English
 
-The ESP32-S3 supplies repeatable keyboard and mouse **stimulus** to the head-unit HMI. Use a separate **observation** path for the screen, sound, or test logs. Base the **verdict** on the state or feedback defined by the test.
+The ESP32-S3 supplies repeatable keyboard, mouse, and touchscreen **stimulus** to the head-unit HMI. Use a separate **observation** path for the screen, sound, or test logs. Base the **verdict** on the state or feedback defined by the test.
 
 | Scenario | Stimulus | Example observation and verdict |
 | --- | --- | --- |
@@ -31,11 +31,17 @@ On a bench where ADB debugging is authorized, OS input-device and display-routin
 
 ## Connect the bridge and record verdicts
 
-1. **Connect or pair.** Connect the PC to the USB-to-UART port and open a serial session. If the test uses pixel coordinates, start this session with `--screen WIDTH HEIGHT` using the target display’s logical size. For USB, connect native OTG to the head-unit port that passed the baseline and select `MODE USB`. For BLE, enter `MODE BLE` in the same serial session and pair `ESP32 HID Bridge` on the head unit.
-2. **Verify basic input.** Wait for `STATUS` to return `OK HID_READY`, then send `MOVE 30 0` and `CLICK LEFT`. Send `KEY A` into a test field if the test needs a keyboard. Observe the results on the head unit.
-3. **Verify absolute positioning.** Check `SCREEN_STATUS` in the same session. Once ready, use `POINT` to check the center and widely separated points. Send coordinate gestures after confirming the intended display and position.
-4. **Verify each gesture.** Check click, double-click, long press, swipe, and drag in the target app. A regular mouse establishes the relative-movement and button baseline. `POINT` establishes absolute positioning. Check the app's gesture behavior separately.
+1. **Open a serial session.** Connect the PC to the board's USB-to-UART port. If the test uses pixel coordinates, start the session with `--screen WIDTH HEIGHT` using the target display's logical size. [Open a session and select a mode](../README.en.md#use-screen-coordinates)
+2. **Select a mode and verify placement.** Open a safe test page, then connect or pair as shown in the table below. Keep the same serial session open. The BLE keyboard and mouse baseline covers those devices. For touchscreen mode, also verify that the head unit accepts touch reports and routes them to the intended display.
+3. **Verify each gesture.** Check click, double-click, long press, swipe, and drag in the target app. If the test needs two-finger zoom or live touch, verify those in `BLE_TOUCH` as well. [Touchscreen gestures and live touch](gestures.en.md#ble-touchscreen)
+4. **Verify keyboard input if needed.** Wait for `STATUS` to return `OK HID_READY`. Send `KEY A` into a test field and observe the displayed character.
 5. **Verify Android system keys if needed.** Check `ANDROID_STATUS` and observe the effect of each required key on the target. [Android system-key verification](android-keys.en.md#target-compatibility)
-6. **Record results.** Record connection or pairing, relative mouse input, keyboard input, absolute positioning, each gesture, each required system key, and screen or audio observation as pass, fail, or not tested. Include display, app, and transport. Add target-verified actions to the automated test.
+6. **Record results.** For the chosen mode, record connection or pairing, keyboard input, relative mouse input, coordinate placement, each gesture, required system keys, and screen or audio observation as pass, fail, or not tested. Include display, app, and transport. Add target-verified actions to the automated test.
+
+| Mode | Connection | Input and placement checks |
+| --- | --- | --- |
+| `MODE USB` | Connect the board's USB/OTG port to the verified head-unit data port | Once `STATUS` reports ready, send `MOVE 30 0` and `CLICK LEFT`. Once `SCREEN_STATUS` reports ready, check several positions with `POINT` |
+| `MODE BLE` | Pair **ESP32 HID Bridge** | Use the same checks as for USB keyboard and mouse |
+| `MODE BLE_TOUCH` | Pair **ESP32 HID Touch** | Once `SCREEN_STATUS` reports ready, use `TAP` on visible test controls in different areas of the target display and observe the response |
 
 If the head unit cannot discover or pair the reference BLE mouse, check for the BLE HID host role. If it pairs without moving the pointer, check focus and display routing in a UI known to accept a mouse. If the pointer reaches its endpoint without the expected app response, record position and app response separately and use an input method the app supports. [Configuration and pairing](setup-and-testing.en.md) · [Coordinate mapping and gestures](gestures.en.md)
